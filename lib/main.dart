@@ -1487,20 +1487,50 @@ class _BusinessHomeState extends State<BusinessHome> {
     const Icon(Icons.inbox_outlined,size:42,color:Colors.black38),const SizedBox(height:10),
     Text(isDaily&&query.isNotEmpty?'No matching orders':'No records yet',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
     const SizedBox(height:5),const Text('Try another search or add a record.',style:TextStyle(color:Colors.black54)),
-   ])) else Card(color:Colors.white,elevation:0,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
-    columns:[...cols.take(6).map((col)=>DataColumn(label:Text(col,style:const TextStyle(fontWeight:FontWeight.bold)))),const DataColumn(label:Text('Action'))],
-    rows:visible.map((row){
-     final idx=allData.indexOf(row);
-     return DataRow(cells:[
-      ...cols.take(6).map((col)=>DataCell(Text('${row[col]??''}',maxLines:1,overflow:TextOverflow.ellipsis))),
-      DataCell(Row(mainAxisSize:MainAxisSize.min,children:[
-       if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
+   ])) else LayoutBuilder(builder:(context,tableViewport){
+    if(tableViewport.maxWidth<680){
+     return Column(children:visible.map((row){
+      final idx=allData.indexOf(row);
+      final displayCols=cols.take(4).toList();
+      return Card(
+       color:Colors.white,elevation:0,
+       margin:const EdgeInsets.only(bottom:10),
+       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:const BorderSide(color:Color(0xFFE8E3D8))),
+       child:Padding(padding:const EdgeInsets.all(13),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        ...displayCols.asMap().entries.map((entry)=>Padding(
+         padding:const EdgeInsets.symmetric(vertical:4),
+         child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          SizedBox(width:112,child:Text(entry.value,style:const TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w600))),
+          const SizedBox(width:8),
+          Expanded(child:Text('${row[entry.value]??'—'}',style:const TextStyle(fontSize:12,color:Color(0xFF17233D)),maxLines:2,overflow:TextOverflow.ellipsis)),
+         ]),
+        )),
+        const Divider(height:14),
+        Row(children:[
+         if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
+         const Spacer(),
+         IconButton(tooltip:'Edit record',visualDensity:VisualDensity.compact,icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
+         IconButton(tooltip:'Delete record',visualDensity:VisualDensity.compact,icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,idx)),
+        ]),
+       ])),
+      );
+     }).toList());
+    }
+    return Card(color:Colors.white,elevation:0,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
+     columns:[...cols.take(6).map((col)=>DataColumn(label:Text(col,style:const TextStyle(fontWeight:FontWeight.bold)))),const DataColumn(label:Text('Action'))],
+     rows:visible.map((row){
+      final idx=allData.indexOf(row);
+      return DataRow(cells:[
+       ...cols.take(6).map((col)=>DataCell(Text('${row[col]??''}',maxLines:1,overflow:TextOverflow.ellipsis))),
+       DataCell(Row(mainAxisSize:MainAxisSize.min,children:[
+        if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
         IconButton(tooltip:'Edit record',icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
-       IconButton(tooltip:'Delete record',icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,idx)),
-      ])),
-     ]);
-    }).toList(),
-   ))),
+        IconButton(tooltip:'Delete record',icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,idx)),
+       ])),
+      ]);
+     }).toList(),
+    )));
+   }),
    if(isDaily&&pageCount>1)Padding(padding:const EdgeInsets.symmetric(vertical:14),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
     OutlinedButton.icon(onPressed:_dailyPage>0?()=>setState(()=>_dailyPage--):null,icon:const Icon(Icons.chevron_left),label:const Text('Previous')),
     Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Text('Page ${_dailyPage+1} of $pageCount',style:const TextStyle(fontWeight:FontWeight.w600))),
