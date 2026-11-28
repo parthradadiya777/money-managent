@@ -5,6 +5,7 @@ import 'package:file_saver/file_saver.dart';
 import 'package:excel/excel.dart' hide Border;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'dart:math';
+import 'dart:html' as html;
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'dart:typed_data';
@@ -713,6 +714,11 @@ class _BusinessHomeState extends State<BusinessHome> {
     : (Hive.box(hiveBoxName).get('cloudRole') == 'partner'
       ? 'Partner Admin'
       : (_syncMessage ?? (box.get('cloudToken') != null ? 'Cloud sync' : 'Local data'))))),
+  IconButton(
+   tooltip:'Refresh entire app',
+   onPressed:()=>html.window.location.reload(),
+   icon:const Icon(Icons.refresh_rounded),
+  ),
   if (CloudSyncService.configured && box.get('cloudToken') != null)
    IconButton(tooltip:'Sync now', onPressed:_syncOnStart, icon:const Icon(Icons.sync)),
   if (Hive.box(hiveBoxName).get('cloudAdminToken') != null)
