@@ -1241,13 +1241,13 @@ class _BusinessHomeState extends State<BusinessHome> {
   }
   return LayoutBuilder(builder:(context, constraints){
    final compact=constraints.maxHeight<760;
-   return Padding(padding:EdgeInsets.all(compact?14:20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+   return Padding(padding:EdgeInsets.all(compact?14:20),child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Row(children:[const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
      Text('Business Overview',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
      Text('Live summary from all your business entries',style:TextStyle(fontSize:12,color:Colors.black54)),
     ])),FilledButton.icon(onPressed:_quickAdd,icon:const Icon(Icons.add,size:18),label:const Text('Quick Entry'))]),
     SizedBox(height:compact?10:16),
-    Expanded(flex:5,child:LayoutBuilder(builder:(context,c){
+    LayoutBuilder(builder:(context,c){
      final count=c.maxWidth>1200?4:(c.maxWidth>560?3:2);
      final cardHeight=compact?78.0:92.0;
      final deliveredQty=(orderQty-returnQty-rtoQty).clamp(0,double.infinity);
@@ -1260,8 +1260,8 @@ class _BusinessHomeState extends State<BusinessHome> {
       metricLink('Bank Received',bankReceived,Icons.account_balance,const Color(0xFF16865B),true,4),
       metricLink('Expenses',expenseTotal,Icons.receipt_long,const Color(0xFFDA8B25),true,5),
      ];
-     return GridView.count(crossAxisCount:count,childAspectRatio:c.maxWidth/count/cardHeight,mainAxisSpacing:9,crossAxisSpacing:9,physics:const NeverScrollableScrollPhysics(),children:cards);
-    })),
+     return GridView.count(crossAxisCount:count,shrinkWrap:true,childAspectRatio:c.maxWidth/count/cardHeight,mainAxisSpacing:9,crossAxisSpacing:9,physics:const NeverScrollableScrollPhysics(),children:cards);
+    }),
     SizedBox(height:compact?8:14),
     Row(children:[const Expanded(child:Text('Marketplace performance',style:TextStyle(fontSize:15,fontWeight:FontWeight.bold))),Text('${orderRows.length} SKU records',style:const TextStyle(fontSize:10,color:Colors.black54))]),
     const SizedBox(height:6),
@@ -1283,7 +1283,7 @@ class _BusinessHomeState extends State<BusinessHome> {
       ]))));
      })),
     SizedBox(height:compact?8:12),
-    Expanded(flex:3,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    SizedBox(height:compact?126:142,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      SizedBox(width:220,child:recentCard('Returns & RTO',Icons.assignment_return,recentReturns,2,(e)=>'${e['RTO / Return']??'Return'} • ${e['Details']??''}',(e)=>'${e['Date']??''}')),
      const SizedBox(width:8),
      SizedBox(width:220,child:recentCard('Bank Received',Icons.account_balance,recentBank,4,(e)=>'${e['Platform']??e['Firm / Account']??'Bank entry'} • ₹${e['Amount']??e['Credit']??e['Bank Received']??0}',(e)=>'${e['Date']??''}')),
@@ -1292,7 +1292,7 @@ class _BusinessHomeState extends State<BusinessHome> {
      const SizedBox(width:8),
      SizedBox(width:220,child:recentCard('Vendor Pending Payment',Icons.payments,recentPayments,7,(e)=>'${e['Vendor Name']??'Vendor'} • ₹${e['Amount']??0}',(e)=>'${e['Date']??''} • ${e['Payment Mode']??''}')),
     ]))),
-   ]));
+   ]))),
   });
  }
  Widget _metric(String label,num value,IconData icon,Color color,bool currency)=>Card(elevation:0,color:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:const BorderSide(color:Color(0xFFE8ECF4))),child:Padding(padding:const EdgeInsets.all(16),child:Row(children:[
