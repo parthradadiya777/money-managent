@@ -824,10 +824,34 @@ class _BusinessHomeState extends State<BusinessHome> {
  );
  Future<void> _showMoreModules()async{
   final options=modules.asMap().entries.where((e)=>e.key!=0&&e.key!=1).toList();
-  final choice=await showModalBottomSheet<int>(context:context,builder:(c)=>SafeArea(child:ListView(shrinkWrap:true,children:[
-   const ListTile(title:Text('More sections',style:TextStyle(fontWeight:FontWeight.bold))),
-   ...options.map((e)=>ListTile(leading:const Icon(Icons.folder_open),title:Text(e.value),onTap:()=>Navigator.pop(c,e.key))),
-  ])));
+  final choice=await showModalBottomSheet<int>(
+   context:context,
+   useSafeArea:true,
+   showDragHandle:true,
+   backgroundColor:Colors.white,
+   shape:const RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(22))),
+   builder:(c)=>SafeArea(child:Padding(
+    padding:const EdgeInsets.fromLTRB(16,4,16,16),
+    child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+     const Padding(padding:EdgeInsets.fromLTRB(4,4,4,12),child:Text('More sections',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Color(0xFF17233D)))),
+     ...options.map((e)=>Padding(
+      padding:const EdgeInsets.only(bottom:6),
+      child:Material(
+       color:selected==e.key?const Color(0xFFFFF5D9):const Color(0xFFF7F6F2),
+       borderRadius:BorderRadius.circular(12),
+       child:ListTile(
+        dense:true,
+        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
+        leading:const Icon(Icons.folder_open_rounded,color:Color(0xFF9B7417)),
+        title:Text(_moduleTitle(e.value),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:13)),
+        trailing:const Icon(Icons.chevron_right_rounded,size:19),
+        onTap:()=>Navigator.pop(c,e.key),
+       ),
+      ),
+     )),
+    ]),
+   )),
+  );
   if(choice!=null&&mounted)setState(()=>selected=choice);
  }
 
@@ -1609,11 +1633,41 @@ class _BusinessHomeState extends State<BusinessHome> {
  }
 
  Future<void> _quickAdd()async{
-  final choice=await showModalBottomSheet<String>(context:context,builder:(c)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
-   const ListTile(title:Text('Quick Entry',style:TextStyle(fontWeight:FontWeight.bold))),
-   ...['Daily Orders','Returns & RTO','Bank Received','Expenses'].map((v)=>ListTile(title:Text(v),leading:const Icon(Icons.add_circle_outline),onTap:()=>Navigator.pop(c,v))),
-  ])));
-  if(choice!=null)_addRecord(choice);
+  final choices=[
+   ('Daily Orders',Icons.shopping_bag_outlined),
+   ('Returns & RTO',Icons.assignment_return_outlined),
+   ('Bank Received',Icons.account_balance_outlined),
+   ('Expenses',Icons.receipt_long_outlined),
+  ];
+  final choice=await showModalBottomSheet<String>(
+   context:context,
+   useSafeArea:true,
+   showDragHandle:true,
+   backgroundColor:Colors.white,
+   shape:const RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(22))),
+   builder:(c)=>SafeArea(child:Padding(
+    padding:const EdgeInsets.fromLTRB(16,4,16,16),
+    child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+     const Padding(padding:EdgeInsets.fromLTRB(4,4,4,12),child:Text('Quick Entry',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Color(0xFF17233D)))),
+     ...choices.map((item)=>Padding(
+      padding:const EdgeInsets.only(bottom:7),
+      child:Material(
+       color:const Color(0xFFF7F6F2),
+       borderRadius:BorderRadius.circular(12),
+       child:ListTile(
+        dense:true,
+        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
+        leading:Icon(item.$2,color:const Color(0xFF9B7417)),
+        title:Text(item.$1,style:const TextStyle(fontWeight:FontWeight.w600,fontSize:13)),
+        trailing:const Icon(Icons.add_circle_outline_rounded,size:19),
+        onTap:()=>Navigator.pop(c,item.$1),
+       ),
+      ),
+     )),
+    ]),
+   )),
+  );
+  if(choice!=null&&mounted)await _addRecord(choice);
  }
  Future<void> _addRecord(String module)async{
   final controllers=<String,TextEditingController>{};
