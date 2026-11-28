@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:file_saver/file_saver.dart';
@@ -43,7 +44,65 @@ class BusinessManagerApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'Digitechified Business Manager',
-    theme: ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFD6A52A), primary: const Color(0xFFD6A52A), secondary: const Color(0xFF111111)), scaffoldBackgroundColor: const Color(0xFFF7F6F2), visualDensity: VisualDensity.standard, cardTheme: const CardThemeData(margin: EdgeInsets.zero), inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(), filled: true, fillColor: Colors.white, contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 13))),
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFFD6A52A),
+        primary: const Color(0xFFD6A52A),
+        secondary: const Color(0xFF111111),
+        surface: Colors.white,
+      ),
+      scaffoldBackgroundColor: const Color(0xFFF6F5F1),
+      visualDensity: VisualDensity.standard,
+      pageTransitionsTheme: PageTransitionsTheme(builders: {
+        TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.windows: ZoomPageTransitionsBuilder(),
+        TargetPlatform.macOS: ZoomPageTransitionsBuilder(),
+        TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+      }),
+      cardTheme: CardThemeData(
+        margin: EdgeInsets.zero,
+        color: Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFFEAE7DF)),
+        ),
+      ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xFFF6F5F1),
+        foregroundColor: Color(0xFF171717),
+        elevation: 0,
+        centerTitle: false,
+        surfaceTintColor: Colors.transparent,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFE5E1D8)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFD6A52A), width: 1.6),
+        ),
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(44, 46),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+    ),
     home: const AuthGate(),
   );
 }
@@ -697,37 +756,60 @@ class _BusinessHomeState extends State<BusinessHome> {
    final icons=[Icons.dashboard_rounded,Icons.shopping_bag,Icons.assignment_return,Icons.payments,Icons.account_balance,Icons.receipt_long,Icons.assessment,Icons.payment,Icons.account_balance_wallet];
    final active=selected==i;
    return ListTile(dense:true,selected:active,selectedTileColor:const Color(0xFF292313),leading:Icon(icons[i],color:active?const Color(0xFFFFC84D):const Color(0xFFB9B9B9),size:19),
-    title:Text(_moduleTitle(modules[i]),style:TextStyle(color:active?Colors.white:const Color(0xFFB9C7E5),fontSize:13,fontWeight:active?FontWeight.w600:FontWeight.normal)),onTap:(){Scaffold.maybeOf(c)?.closeDrawer();setState(()=>selected=i);}));
+    title:Text(_moduleTitle(modules[i]),style:TextStyle(color:active?Colors.white:const Color(0xFFB9C7E5),fontSize:13,fontWeight:active?FontWeight.w600:FontWeight.normal)),onTap:(){Scaffold.maybeOf(c)?.closeDrawer();setState(()=>selected=i);});
   })),
   const Padding(padding:EdgeInsets.all(16),child:Text('Multi Marketplace • Multi GST',style:TextStyle(color:Color(0xFF999999),fontSize:11))),
  ]));
- Widget _topBar()=>Container(height:70,padding:const EdgeInsets.symmetric(horizontal:22),color:Colors.white,child:Row(children:[
-  if(MediaQuery.of(context).size.width<=850) Builder(builder:(ctx)=>IconButton(
-   tooltip:'Open navigation menu',
-   icon:const Icon(Icons.menu_rounded,color:Color(0xFF263B67)),
-   onPressed:()=>Scaffold.of(ctx).openDrawer(),
-  )),
-  const SizedBox(width:8),Expanded(child:Text(selected==0?'Business Overview':_moduleTitle(modules[selected]),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:Color(0xFF17233D)))),
-  Chip(avatar:Icon(Icons.circle,size:9,color:_syncMessage=='Cloud synced'?Colors.green:Colors.orange),
-   label:Text(Hive.box(hiveBoxName).get('cloudAdminPartnerName') != null
-    ? 'Super Admin • ${Hive.box(hiveBoxName).get('cloudAdminPartnerName')}'
-    : (Hive.box(hiveBoxName).get('cloudRole') == 'partner'
-      ? 'Partner Admin'
-      : (_syncMessage ?? (box.get('cloudToken') != null ? 'Cloud sync' : 'Local data'))))),
-  IconButton(
-   tooltip:'Refresh entire app',
-   onPressed:()=>html.window.location.reload(),
-   icon:const Icon(Icons.refresh_rounded),
-  ),
-  if (CloudSyncService.configured && box.get('cloudToken') != null)
-   IconButton(tooltip:'Sync now', onPressed:_syncOnStart, icon:const Icon(Icons.sync)),
-  if (Hive.box(hiveBoxName).get('cloudAdminToken') != null)
-   IconButton(tooltip:'Return to Super Admin', onPressed:_returnToAdmin, icon:const Icon(Icons.admin_panel_settings,color:Color(0xFFB88919))),
-  if (CloudSyncService.configured && box.get('cloudToken') != null)
-   IconButton(tooltip:'Logout', onPressed:_logout, icon:const Icon(Icons.logout)),
-  const SizedBox(width:8),
-  const CircleAvatar(backgroundColor:Color(0xFFE9EFFB),child:Text('P',style:TextStyle(color:Color(0xFFD6A52A),fontWeight:FontWeight.bold))),
- ]));
+ Widget _topBar()=>LayoutBuilder(builder:(context, constraints){
+  final width=constraints.maxWidth;
+  final compact=width<520;
+  final veryCompact=width<390;
+  return Container(
+   height:70,
+   padding:EdgeInsets.symmetric(horizontal:compact?8:22),
+   color:Colors.white,
+   child:Row(children:[
+    if(width<=850) Builder(builder:(ctx)=>IconButton(
+     tooltip:'Open navigation menu',
+     visualDensity:VisualDensity.compact,
+     icon:const Icon(Icons.menu_rounded,color:Color(0xFF263B67)),
+     onPressed:()=>Scaffold.of(ctx).openDrawer(),
+    )),
+    SizedBox(width:compact?2:8),
+    Expanded(child:Text(
+     selected==0?'Business Overview':_moduleTitle(modules[selected]),
+     maxLines:1,overflow:TextOverflow.ellipsis,
+     style:TextStyle(fontSize:compact?15:19,fontWeight:FontWeight.bold,color:const Color(0xFF17233D)),
+    )),
+    if(!compact) Chip(
+     visualDensity:VisualDensity.compact,
+     avatar:Icon(Icons.circle,size:9,color:_syncMessage=='Cloud synced'?Colors.green:Colors.orange),
+     label:Text(
+      Hive.box(hiveBoxName).get('cloudAdminPartnerName') != null
+       ? 'Super Admin • ${Hive.box(hiveBoxName).get('cloudAdminPartnerName')}'
+       : (Hive.box(hiveBoxName).get('cloudRole') == 'partner'
+         ? 'Partner Admin'
+         : (_syncMessage ?? (box.get('cloudToken') != null ? 'Cloud sync' : 'Local data'))),
+      overflow:TextOverflow.ellipsis,
+     ),
+    ),
+    IconButton(
+     visualDensity:VisualDensity.compact,
+     tooltip:'Refresh entire app',
+     onPressed:()=>html.window.location.reload(),
+     icon:const Icon(Icons.refresh_rounded),
+    ),
+    if (CloudSyncService.configured && box.get('cloudToken') != null && !veryCompact)
+     IconButton(visualDensity:VisualDensity.compact,tooltip:'Sync now',onPressed:_syncOnStart,icon:const Icon(Icons.sync)),
+    if (Hive.box(hiveBoxName).get('cloudAdminToken') != null && !veryCompact)
+     IconButton(visualDensity:VisualDensity.compact,tooltip:'Return to Super Admin',onPressed:_returnToAdmin,icon:const Icon(Icons.admin_panel_settings,color:Color(0xFFB88919))),
+    if (CloudSyncService.configured && box.get('cloudToken') != null)
+     IconButton(visualDensity:VisualDensity.compact,tooltip:'Logout',onPressed:_logout,icon:const Icon(Icons.logout)),
+    if(!veryCompact) const SizedBox(width:8),
+    if(!veryCompact) const CircleAvatar(radius:17,backgroundColor:Color(0xFFE9EFFB),child:Text('P',style:TextStyle(color:Color(0xFFD6A52A),fontWeight:FontWeight.bold))),
+   ]),
+  );
+ });
  Widget _bottomNav()=>NavigationBar(
   selectedIndex:selected==0?0:selected==1?1:2,
   onDestinationSelected:(i){
@@ -743,10 +825,34 @@ class _BusinessHomeState extends State<BusinessHome> {
  );
  Future<void> _showMoreModules()async{
   final options=modules.asMap().entries.where((e)=>e.key!=0&&e.key!=1).toList();
-  final choice=await showModalBottomSheet<int>(context:context,builder:(c)=>SafeArea(child:ListView(shrinkWrap:true,children:[
-   const ListTile(title:Text('More sections',style:TextStyle(fontWeight:FontWeight.bold))),
-   ...options.map((e)=>ListTile(leading:const Icon(Icons.folder_open),title:Text(e.value),onTap:()=>Navigator.pop(c,e.key))),
-  ])));
+  final choice=await showModalBottomSheet<int>(
+   context:context,
+   useSafeArea:true,
+   showDragHandle:true,
+   backgroundColor:Colors.white,
+   shape:const RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(22))),
+   builder:(c)=>SafeArea(child:Padding(
+    padding:const EdgeInsets.fromLTRB(16,4,16,16),
+    child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+     const Padding(padding:EdgeInsets.fromLTRB(4,4,4,12),child:Text('More sections',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Color(0xFF17233D)))),
+     ...options.map((e)=>Padding(
+      padding:const EdgeInsets.only(bottom:6),
+      child:Material(
+       color:selected==e.key?const Color(0xFFFFF5D9):const Color(0xFFF7F6F2),
+       borderRadius:BorderRadius.circular(12),
+       child:ListTile(
+        dense:true,
+        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
+        leading:const Icon(Icons.folder_open_rounded,color:Color(0xFF9B7417)),
+        title:Text(_moduleTitle(e.value),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:13)),
+        trailing:const Icon(Icons.chevron_right_rounded,size:19),
+        onTap:()=>Navigator.pop(c,e.key),
+       ),
+      ),
+     )),
+    ]),
+   )),
+  );
   if(choice!=null&&mounted)setState(()=>selected=choice);
  }
 
@@ -1242,10 +1348,28 @@ class _BusinessHomeState extends State<BusinessHome> {
   return LayoutBuilder(builder:(context, constraints){
    final compact=constraints.maxHeight<760;
    return Padding(padding:EdgeInsets.all(compact?14:20),child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    Row(children:[const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-     Text('Business Overview',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
-     Text('Live summary from all your business entries',style:TextStyle(fontSize:12,color:Colors.black54)),
-    ])),FilledButton.icon(onPressed:_quickAdd,icon:const Icon(Icons.add,size:18),label:const Text('Quick Entry'))]),
+    LayoutBuilder(builder:(context,header){
+     final narrow=header.maxWidth<430;
+     final heading=const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('Business Overview',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
+      Text('Live summary from all your business entries',style:TextStyle(fontSize:12,color:Colors.black54)),
+     ]);
+     final action=FilledButton.icon(
+      style:FilledButton.styleFrom(
+       minimumSize:Size(narrow?0:124,42),
+       padding:EdgeInsets.symmetric(horizontal:narrow?12:16,vertical:10),
+      ),
+      onPressed:_quickAdd,
+      icon:const Icon(Icons.add,size:18),
+      label:const Text('Quick Entry'),
+     );
+     return narrow
+      ?Column(crossAxisAlignment:CrossAxisAlignment.start,children:[heading,const SizedBox(height:10),action])
+      :Row(children:[const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Business Overview',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
+        Text('Live summary from all your business entries',style:TextStyle(fontSize:12,color:Colors.black54)),
+       ])),action]);
+    }),
     SizedBox(height:compact?10:16),
     LayoutBuilder(builder:(context,c){
      final count=c.maxWidth>1200?4:(c.maxWidth>560?3:2);
@@ -1316,19 +1440,26 @@ class _BusinessHomeState extends State<BusinessHome> {
   if(isDaily&&_dailyPage<0)_dailyPage=0;
   final startIndex=isDaily?_dailyPage*_dailyPageSize:0;
   final visible=isDaily?filtered.skip(startIndex).take(_dailyPageSize).toList():filtered;
-  return ListView(padding:const EdgeInsets.all(22),children:[
+  return LayoutBuilder(builder:(context,viewport){
+   final narrow=viewport.maxWidth<600;
+   return ListView(padding:EdgeInsets.all(narrow?12:22),children:[
    if (isDaily)
     Container(
-     padding: const EdgeInsets.all(20),
+     padding: EdgeInsets.all(narrow?14:20),
      decoration: BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF090909),Color(0xFF252525)]),borderRadius:BorderRadius.circular(18)),
-     child:Row(children:[
-      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+     child:LayoutBuilder(builder:(context,hero){
+      final compact=hero.maxWidth<390;
+      final content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
        Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:5),decoration:BoxDecoration(color:Colors.white.withOpacity(.13),borderRadius:BorderRadius.circular(20)),child:const Text('PDF-FIRST WORKFLOW',style:TextStyle(color:Color(0xFFFFC44F),fontSize:10,fontWeight:FontWeight.bold,letterSpacing:1))),
-       const SizedBox(height:10),const Text('Daily Marketplace Orders',style:TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.bold)),
+       const SizedBox(height:10),Text('Daily Marketplace Orders',style:TextStyle(color:Colors.white,fontSize:narrow?18:20,fontWeight:FontWeight.bold)),
        const SizedBox(height:5),const Text('Upload Myntra or Meesho shipping labels. Orders are saved instantly with date, platform and brand-wise totals.',style:TextStyle(color:Color(0xFFE8E3D5),height:1.4)),
-      ])),
-      const SizedBox(width:12),Container(width:54,height:54,decoration:BoxDecoration(color:const Color(0xFFFFC44F).withOpacity(.15),borderRadius:BorderRadius.circular(16)),child:const Icon(Icons.picture_as_pdf_rounded,color:Color(0xFFFFC44F),size:29)),
-     ]),
+      ]);
+      return compact?content:Row(children:[
+       Expanded(child:content),
+       const SizedBox(width:12),
+       Container(width:54,height:54,decoration:BoxDecoration(color:const Color(0xFFFFC44F).withOpacity(.15),borderRadius:BorderRadius.circular(16)),child:const Icon(Icons.picture_as_pdf_rounded,color:Color(0xFFFFC44F),size:29)),
+      ]);
+     }),
     ) else Text('${allData.length} records',style:const TextStyle(color:Colors.black54)),
    const SizedBox(height:14),
    Wrap(spacing:10,runSpacing:10,children:[
@@ -1357,26 +1488,57 @@ class _BusinessHomeState extends State<BusinessHome> {
     const Icon(Icons.inbox_outlined,size:42,color:Colors.black38),const SizedBox(height:10),
     Text(isDaily&&query.isNotEmpty?'No matching orders':'No records yet',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
     const SizedBox(height:5),const Text('Try another search or add a record.',style:TextStyle(color:Colors.black54)),
-   ])) else Card(color:Colors.white,elevation:0,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
-    columns:[...cols.take(6).map((col)=>DataColumn(label:Text(col,style:const TextStyle(fontWeight:FontWeight.bold)))),const DataColumn(label:Text('Action'))],
-    rows:visible.map((row){
-     final idx=allData.indexOf(row);
-     return DataRow(cells:[
-      ...cols.take(6).map((col)=>DataCell(Text('${row[col]??''}',maxLines:1,overflow:TextOverflow.ellipsis))),
-      DataCell(Row(mainAxisSize:MainAxisSize.min,children:[
-       if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
+   ])) else LayoutBuilder(builder:(context,tableViewport){
+    if(tableViewport.maxWidth<680){
+     return Column(children:visible.map((row){
+      final idx=allData.indexOf(row);
+      final displayCols=cols.take(4).toList();
+      return Card(
+       color:Colors.white,elevation:0,
+       margin:const EdgeInsets.only(bottom:10),
+       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:const BorderSide(color:Color(0xFFE8E3D8))),
+       child:Padding(padding:const EdgeInsets.all(13),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        ...displayCols.asMap().entries.map((entry)=>Padding(
+         padding:const EdgeInsets.symmetric(vertical:4),
+         child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          SizedBox(width:112,child:Text(entry.value,style:const TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w600))),
+          const SizedBox(width:8),
+          Expanded(child:Text('${row[entry.value]??'—'}',style:const TextStyle(fontSize:12,color:Color(0xFF17233D)),maxLines:2,overflow:TextOverflow.ellipsis)),
+         ]),
+        )),
+        const Divider(height:14),
+        Row(children:[
+         if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
+         const Spacer(),
+         IconButton(tooltip:'Edit record',visualDensity:VisualDensity.compact,icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
+         IconButton(tooltip:'Delete record',visualDensity:VisualDensity.compact,icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,idx)),
+        ]),
+       ])),
+      );
+     }).toList());
+    }
+    return Card(color:Colors.white,elevation:0,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
+     columns:[...cols.take(6).map((col)=>DataColumn(label:Text(col,style:const TextStyle(fontWeight:FontWeight.bold)))),const DataColumn(label:Text('Action'))],
+     rows:visible.map((row){
+      final idx=allData.indexOf(row);
+      return DataRow(cells:[
+       ...cols.take(6).map((col)=>DataCell(Text('${row[col]??''}',maxLines:1,overflow:TextOverflow.ellipsis))),
+       DataCell(Row(mainAxisSize:MainAxisSize.min,children:[
+        if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
         IconButton(tooltip:'Edit record',icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
-       IconButton(tooltip:'Delete record',icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,idx)),
-      ])),
-     ]);
-    }).toList(),
-   ))),
+        IconButton(tooltip:'Delete record',icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,idx)),
+       ])),
+      ]);
+     }).toList(),
+    )));
+   }),
    if(isDaily&&pageCount>1)Padding(padding:const EdgeInsets.symmetric(vertical:14),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
     OutlinedButton.icon(onPressed:_dailyPage>0?()=>setState(()=>_dailyPage--):null,icon:const Icon(Icons.chevron_left),label:const Text('Previous')),
     Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Text('Page ${_dailyPage+1} of $pageCount',style:const TextStyle(fontWeight:FontWeight.w600))),
     OutlinedButton.icon(onPressed:_dailyPage<pageCount-1?()=>setState(()=>_dailyPage++):null,icon:const Icon(Icons.chevron_right),label:const Text('Next')),
    ])),
   ]);
+  });
  }
 
  Widget _dailyOrderSummary(List<Map> data) {
@@ -1528,11 +1690,41 @@ class _BusinessHomeState extends State<BusinessHome> {
  }
 
  Future<void> _quickAdd()async{
-  final choice=await showModalBottomSheet<String>(context:context,builder:(c)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
-   const ListTile(title:Text('Quick Entry',style:TextStyle(fontWeight:FontWeight.bold))),
-   ...['Daily Orders','Returns & RTO','Bank Received','Expenses'].map((v)=>ListTile(title:Text(v),leading:const Icon(Icons.add_circle_outline),onTap:()=>Navigator.pop(c,v))),
-  ])));
-  if(choice!=null)_addRecord(choice);
+  final choices=[
+   ('Daily Orders',Icons.shopping_bag_outlined),
+   ('Returns & RTO',Icons.assignment_return_outlined),
+   ('Bank Received',Icons.account_balance_outlined),
+   ('Expenses',Icons.receipt_long_outlined),
+  ];
+  final choice=await showModalBottomSheet<String>(
+   context:context,
+   useSafeArea:true,
+   showDragHandle:true,
+   backgroundColor:Colors.white,
+   shape:const RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(22))),
+   builder:(c)=>SafeArea(child:Padding(
+    padding:const EdgeInsets.fromLTRB(16,4,16,16),
+    child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+     const Padding(padding:EdgeInsets.fromLTRB(4,4,4,12),child:Text('Quick Entry',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Color(0xFF17233D)))),
+     ...choices.map((item)=>Padding(
+      padding:const EdgeInsets.only(bottom:7),
+      child:Material(
+       color:const Color(0xFFF7F6F2),
+       borderRadius:BorderRadius.circular(12),
+       child:ListTile(
+        dense:true,
+        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
+        leading:Icon(item.$2,color:const Color(0xFF9B7417)),
+        title:Text(item.$1,style:const TextStyle(fontWeight:FontWeight.w600,fontSize:13)),
+        trailing:const Icon(Icons.add_circle_outline_rounded,size:19),
+        onTap:()=>Navigator.pop(c,item.$1),
+       ),
+      ),
+     )),
+    ]),
+   )),
+  );
+  if(choice!=null&&mounted)await _addRecord(choice);
  }
  Future<void> _addRecord(String module)async{
   final controllers=<String,TextEditingController>{};
