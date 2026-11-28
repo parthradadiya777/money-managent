@@ -759,33 +759,56 @@ class _BusinessHomeState extends State<BusinessHome> {
   })),
   const Padding(padding:EdgeInsets.all(16),child:Text('Multi Marketplace • Multi GST',style:TextStyle(color:Color(0xFF999999),fontSize:11))),
  ]));
- Widget _topBar()=>Container(height:70,padding:const EdgeInsets.symmetric(horizontal:22),color:Colors.white,child:Row(children:[
-  if(MediaQuery.of(context).size.width<=850) Builder(builder:(ctx)=>IconButton(
-   tooltip:'Open navigation menu',
-   icon:const Icon(Icons.menu_rounded,color:Color(0xFF263B67)),
-   onPressed:()=>Scaffold.of(ctx).openDrawer(),
-  )),
-  const SizedBox(width:8),Expanded(child:Text(selected==0?'Business Overview':_moduleTitle(modules[selected]),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:Color(0xFF17233D)))),
-  Chip(avatar:Icon(Icons.circle,size:9,color:_syncMessage=='Cloud synced'?Colors.green:Colors.orange),
-   label:Text(Hive.box(hiveBoxName).get('cloudAdminPartnerName') != null
-    ? 'Super Admin • ${Hive.box(hiveBoxName).get('cloudAdminPartnerName')}'
-    : (Hive.box(hiveBoxName).get('cloudRole') == 'partner'
-      ? 'Partner Admin'
-      : (_syncMessage ?? (box.get('cloudToken') != null ? 'Cloud sync' : 'Local data'))))),
-  IconButton(
-   tooltip:'Refresh entire app',
-   onPressed:()=>html.window.location.reload(),
-   icon:const Icon(Icons.refresh_rounded),
-  ),
-  if (CloudSyncService.configured && box.get('cloudToken') != null)
-   IconButton(tooltip:'Sync now', onPressed:_syncOnStart, icon:const Icon(Icons.sync)),
-  if (Hive.box(hiveBoxName).get('cloudAdminToken') != null)
-   IconButton(tooltip:'Return to Super Admin', onPressed:_returnToAdmin, icon:const Icon(Icons.admin_panel_settings,color:Color(0xFFB88919))),
-  if (CloudSyncService.configured && box.get('cloudToken') != null)
-   IconButton(tooltip:'Logout', onPressed:_logout, icon:const Icon(Icons.logout)),
-  const SizedBox(width:8),
-  const CircleAvatar(backgroundColor:Color(0xFFE9EFFB),child:Text('P',style:TextStyle(color:Color(0xFFD6A52A),fontWeight:FontWeight.bold))),
- ]));
+ Widget _topBar()=>LayoutBuilder(builder:(context, constraints){
+  final width=constraints.maxWidth;
+  final compact=width<520;
+  final veryCompact=width<390;
+  return Container(
+   height:70,
+   padding:EdgeInsets.symmetric(horizontal:compact?8:22),
+   color:Colors.white,
+   child:Row(children:[
+    if(width<=850) Builder(builder:(ctx)=>IconButton(
+     tooltip:'Open navigation menu',
+     visualDensity:VisualDensity.compact,
+     icon:const Icon(Icons.menu_rounded,color:Color(0xFF263B67)),
+     onPressed:()=>Scaffold.of(ctx).openDrawer(),
+    )),
+    SizedBox(width:compact?2:8),
+    Expanded(child:Text(
+     selected==0?'Business Overview':_moduleTitle(modules[selected]),
+     maxLines:1,overflow:TextOverflow.ellipsis,
+     style:TextStyle(fontSize:compact?15:19,fontWeight:FontWeight.bold,color:const Color(0xFF17233D)),
+    )),
+    if(!compact) Chip(
+     visualDensity:VisualDensity.compact,
+     avatar:Icon(Icons.circle,size:9,color:_syncMessage=='Cloud synced'?Colors.green:Colors.orange),
+     label:Text(
+      Hive.box(hiveBoxName).get('cloudAdminPartnerName') != null
+       ? 'Super Admin • ${Hive.box(hiveBoxName).get('cloudAdminPartnerName')}'
+       : (Hive.box(hiveBoxName).get('cloudRole') == 'partner'
+         ? 'Partner Admin'
+         : (_syncMessage ?? (box.get('cloudToken') != null ? 'Cloud sync' : 'Local data'))),
+      overflow:TextOverflow.ellipsis,
+     ),
+    ),
+    IconButton(
+     visualDensity:VisualDensity.compact,
+     tooltip:'Refresh entire app',
+     onPressed:()=>html.window.location.reload(),
+     icon:const Icon(Icons.refresh_rounded),
+    ),
+    if (CloudSyncService.configured && box.get('cloudToken') != null && !veryCompact)
+     IconButton(visualDensity:VisualDensity.compact,tooltip:'Sync now',onPressed:_syncOnStart,icon:const Icon(Icons.sync)),
+    if (Hive.box(hiveBoxName).get('cloudAdminToken') != null && !veryCompact)
+     IconButton(visualDensity:VisualDensity.compact,tooltip:'Return to Super Admin',onPressed:_returnToAdmin,icon:const Icon(Icons.admin_panel_settings,color:Color(0xFFB88919))),
+    if (CloudSyncService.configured && box.get('cloudToken') != null)
+     IconButton(visualDensity:VisualDensity.compact,tooltip:'Logout',onPressed:_logout,icon:const Icon(Icons.logout)),
+    if(!veryCompact) const SizedBox(width:8),
+    if(!veryCompact) const CircleAvatar(radius:17,backgroundColor:Color(0xFFE9EFFB),child:Text('P',style:TextStyle(color:Color(0xFFD6A52A),fontWeight:FontWeight.bold))),
+   ]),
+  );
+ });
  Widget _bottomNav()=>NavigationBar(
   selectedIndex:selected==0?0:selected==1?1:2,
   onDestinationSelected:(i){
