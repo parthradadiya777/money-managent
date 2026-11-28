@@ -666,7 +666,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    body:Stack(children:[
    Row(children:[
     if(wide)_sideNav(),
-    Expanded(child:Column(children:[_topBar(),_periodFilterBar(),Expanded(child:selected==0?_dashboard():selected==6?_financialReportsPage():_modulePage(modules[selected])),if(!wide)_bottomNav()])),
+    Expanded(child:Column(children:[_topBar(),_periodFilterBar(),Expanded(child:AnimatedSwitcher(duration:const Duration(milliseconds:260),switchInCurve:Curves.easeOutCubic,switchOutCurve:Curves.easeInCubic,transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(.015,0),end:Offset.zero).animate(animation),child:child)),child:KeyedSubtree(key:ValueKey<int>(selected),child:selected==0?_dashboard():selected==6?_financialReportsPage():_modulePage(modules[selected])))),if(!wide)_bottomNav()])),
    ]),
    if(_initialSyncLoading) Positioned.fill(child:Container(
     color:const Color(0xFFF7F6F2).withOpacity(.94),
@@ -697,7 +697,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    final icons=[Icons.dashboard_rounded,Icons.shopping_bag,Icons.assignment_return,Icons.payments,Icons.account_balance,Icons.receipt_long,Icons.assessment,Icons.payment,Icons.account_balance_wallet];
    final active=selected==i;
    return ListTile(dense:true,selected:active,selectedTileColor:const Color(0xFF292313),leading:Icon(icons[i],color:active?const Color(0xFFFFC84D):const Color(0xFFB9B9B9),size:19),
-    title:Text(_moduleTitle(modules[i]),style:TextStyle(color:active?Colors.white:const Color(0xFFB9C7E5),fontSize:13,fontWeight:active?FontWeight.w600:FontWeight.normal)),onTap:()=>setState(()=>selected=i));
+    title:Text(_moduleTitle(modules[i]),style:TextStyle(color:active?Colors.white:const Color(0xFFB9C7E5),fontSize:13,fontWeight:active?FontWeight.w600:FontWeight.normal)),onTap:(){Scaffold.maybeOf(c)?.closeDrawer();setState(()=>selected=i);}));
   })),
   const Padding(padding:EdgeInsets.all(16),child:Text('Multi Marketplace • Multi GST',style:TextStyle(color:Color(0xFF999999),fontSize:11))),
  ]));
