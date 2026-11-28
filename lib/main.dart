@@ -1439,19 +1439,26 @@ class _BusinessHomeState extends State<BusinessHome> {
   if(isDaily&&_dailyPage<0)_dailyPage=0;
   final startIndex=isDaily?_dailyPage*_dailyPageSize:0;
   final visible=isDaily?filtered.skip(startIndex).take(_dailyPageSize).toList():filtered;
-  return ListView(padding:const EdgeInsets.all(22),children:[
+  return LayoutBuilder(builder:(context,viewport){
+   final narrow=viewport.maxWidth<600;
+   return ListView(padding:EdgeInsets.all(narrow?12:22),children:[
    if (isDaily)
     Container(
-     padding: const EdgeInsets.all(20),
+     padding: EdgeInsets.all(narrow?14:20),
      decoration: BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF090909),Color(0xFF252525)]),borderRadius:BorderRadius.circular(18)),
-     child:Row(children:[
-      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+     child:LayoutBuilder(builder:(context,hero){
+      final compact=hero.maxWidth<390;
+      final content=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
        Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:5),decoration:BoxDecoration(color:Colors.white.withOpacity(.13),borderRadius:BorderRadius.circular(20)),child:const Text('PDF-FIRST WORKFLOW',style:TextStyle(color:Color(0xFFFFC44F),fontSize:10,fontWeight:FontWeight.bold,letterSpacing:1))),
-       const SizedBox(height:10),const Text('Daily Marketplace Orders',style:TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.bold)),
+       const SizedBox(height:10),Text('Daily Marketplace Orders',style:TextStyle(color:Colors.white,fontSize:narrow?18:20,fontWeight:FontWeight.bold)),
        const SizedBox(height:5),const Text('Upload Myntra or Meesho shipping labels. Orders are saved instantly with date, platform and brand-wise totals.',style:TextStyle(color:Color(0xFFE8E3D5),height:1.4)),
-      ])),
-      const SizedBox(width:12),Container(width:54,height:54,decoration:BoxDecoration(color:const Color(0xFFFFC44F).withOpacity(.15),borderRadius:BorderRadius.circular(16)),child:const Icon(Icons.picture_as_pdf_rounded,color:Color(0xFFFFC44F),size:29)),
-     ]),
+      ]);
+      return compact?content:Row(children:[
+       Expanded(child:content),
+       const SizedBox(width:12),
+       Container(width:54,height:54,decoration:BoxDecoration(color:const Color(0xFFFFC44F).withOpacity(.15),borderRadius:BorderRadius.circular(16)),child:const Icon(Icons.picture_as_pdf_rounded,color:Color(0xFFFFC44F),size:29)),
+      ]);
+     }),
     ) else Text('${allData.length} records',style:const TextStyle(color:Colors.black54)),
    const SizedBox(height:14),
    Wrap(spacing:10,runSpacing:10,children:[
@@ -1500,6 +1507,7 @@ class _BusinessHomeState extends State<BusinessHome> {
     OutlinedButton.icon(onPressed:_dailyPage<pageCount-1?()=>setState(()=>_dailyPage++):null,icon:const Icon(Icons.chevron_right),label:const Text('Next')),
    ])),
   ]);
+  });
  }
 
  Widget _dailyOrderSummary(List<Map> data) {
