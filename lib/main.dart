@@ -463,26 +463,30 @@ class _AdminHomeState extends State<AdminHome> {
         IconButton(tooltip: 'Logout', onPressed: _logout, icon: const Icon(Icons.logout)),
       ],
     ),
-    body: Center(child: ConstrainedBox(
+    body: LayoutBuilder(builder: (context, constraints) {
+      final compact = constraints.maxWidth < 640;
+      return Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 1100),
-      child: Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: Padding(padding: EdgeInsets.all(compact ? 12 : 22), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 12, spacing: 10, children: [
+          SizedBox(width: compact ? constraints.maxWidth - 24 : 360, child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Partner Management', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF17233D))),
             Text('Create and control independent partner workspaces', style: TextStyle(color: Colors.black54, fontSize: 12)),
           ])),
-          OutlinedButton.icon(onPressed: _showPartnerActivity, icon: const Icon(Icons.history), label: const Text('Partner Activity')),
-          const SizedBox(width: 8),
-          FilledButton.icon(onPressed: _createPartner, icon: const Icon(Icons.add), label: const Text('Add Partner')),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton.icon(onPressed: _showPartnerActivity, icon: const Icon(Icons.history), label: const Text('Partner Activity')),
+            FilledButton.icon(onPressed: _createPartner, icon: const Icon(Icons.add), label: const Text('Add Partner')),
+          ]),
         ]),
         const SizedBox(height: 18),
-        Row(children: [
-          Expanded(child: _metric('Total Partners', partners.length.toString(), Icons.groups_2)),
-          const SizedBox(width: 10),
-          Expanded(child: _metric('Active', partners.where((p) => p['status'] == 'active').length.toString(), Icons.verified_user)),
-          const SizedBox(width: 10),
-          Expanded(child: _metric('Disabled', partners.where((p) => p['status'] != 'active').length.toString(), Icons.block)),
-        ]),
+        LayoutBuilder(builder: (context, metricConstraints) {
+          final metricWidth = compact ? metricConstraints.maxWidth : (metricConstraints.maxWidth - 20) / 3;
+          return Wrap(spacing: 10, runSpacing: 10, children: [
+            SizedBox(width: metricWidth, child: _metric('Total Partners', partners.length.toString(), Icons.groups_2)),
+            SizedBox(width: metricWidth, child: _metric('Active', partners.where((p) => p['status'] == 'active').length.toString(), Icons.verified_user)),
+            SizedBox(width: metricWidth, child: _metric('Disabled', partners.where((p) => p['status'] != 'active').length.toString(), Icons.block)),
+          ]);
+        }),
         const SizedBox(height: 18),
         if (loading) const Expanded(child: Center(child: CircularProgressIndicator()))
         else if (error != null) Expanded(child: Center(child: Text(error!, textAlign: TextAlign.center)))
@@ -525,7 +529,8 @@ class _AdminHomeState extends State<AdminHome> {
         const SizedBox(height: 8),
         const Text('Partner staff accounts are disabled. Only Digitechified Admin can create and manage partner logins.', style: TextStyle(fontSize: 11, color: Colors.black54)),
       ])),
-    )),
+    ));
+    }),
   );
 
   Widget _metric(String label, String value, IconData icon) => Container(
@@ -653,8 +658,11 @@ class _BusinessHomeState extends State<BusinessHome> {
     MaterialPageRoute(builder: (_) => const BusinessManagerApp()), (route) => false);
  }
  @override Widget build(BuildContext context){
-  final wide=MediaQuery.of(context).size.width>850;
-  return Scaffold(body:Stack(children:[
+  final screenWidth=MediaQuery.of(context).size.width;
+  final wide=screenWidth>850;
+  return Scaffold(
+   drawer: wide ? null : Drawer(child: SafeArea(child: _sideNav())),
+   body:Stack(children:[
    Row(children:[
     if(wide)_sideNav(),
     Expanded(child:Column(children:[_topBar(),_periodFilterBar(),Expanded(child:selected==0?_dashboard():selected==6?_financialReportsPage():_modulePage(modules[selected])),if(!wide)_bottomNav()])),
@@ -693,7 +701,11 @@ class _BusinessHomeState extends State<BusinessHome> {
   const Padding(padding:EdgeInsets.all(16),child:Text('Multi Marketplace • Multi GST',style:TextStyle(color:Color(0xFF999999),fontSize:11))),
  ]));
  Widget _topBar()=>Container(height:70,padding:const EdgeInsets.symmetric(horizontal:22),color:Colors.white,child:Row(children:[
-  if(MediaQuery.of(context).size.width<=850)const Icon(Icons.menu_rounded,color:Color(0xFF263B67)),
+  if(MediaQuery.of(context).size.width<=850) Builder(builder:(ctx)=>IconButton(
+   tooltip:'Open navigation menu',
+   icon:const Icon(Icons.menu_rounded,color:Color(0xFF263B67)),
+   onPressed:()=>Scaffold.of(ctx).openDrawer(),
+  )),
   const SizedBox(width:8),Expanded(child:Text(selected==0?'Business Overview':_moduleTitle(modules[selected]),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:Color(0xFF17233D)))),
   Chip(avatar:Icon(Icons.circle,size:9,color:_syncMessage=='Cloud synced'?Colors.green:Colors.orange),
    label:Text(Hive.box(hiveBoxName).get('cloudAdminPartnerName') != null
@@ -715,8 +727,6 @@ class _BusinessHomeState extends State<BusinessHome> {
   onDestinationSelected:(i){
    if(i==0){setState(()=>selected=0);}
    else if(i==1){setState(()=>selected=1);}
-   else if(i==2){setState(()=>selected=4);}
-   else if(i==3){_showMoreModules();}
    else {_showMoreModules();}
   },
   destinations:const[
@@ -726,7 +736,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   ],
  );
  Future<void> _showMoreModules()async{
-  final options=modules.asMap().entries.where((e)=>e.key!=0&&e.key!=1&&e.key!=3&&e.key!=4).toList();
+  final options=modules.asMap().entries.where((e)=>e.key!=0&&e.key!=1).toList();
   final choice=await showModalBottomSheet<int>(context:context,builder:(c)=>SafeArea(child:ListView(shrinkWrap:true,children:[
    const ListTile(title:Text('More sections',style:TextStyle(fontWeight:FontWeight.bold))),
    ...options.map((e)=>ListTile(leading:const Icon(Icons.folder_open),title:Text(e.value),onTap:()=>Navigator.pop(c,e.key))),
