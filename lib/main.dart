@@ -760,19 +760,25 @@ class _BusinessHomeState extends State<BusinessHome> {
    final years=<int>{selectedFyStart,currentFy};
    for(final m in fields.keys){for(final r in rows(m)){final d=_dateOf(r);if(d!=null)years.add(d.month>=4?d.year:d.year-1);}}
    final sorted=years.toList()..sort((a,b)=>b.compareTo(a));
-   return Container(color:Colors.white,padding:const EdgeInsets.fromLTRB(18,9,18,9),child:Row(children:[
-    Container(padding:const EdgeInsets.all(8),decoration:BoxDecoration(color:const Color(0xFFFFF5D9),borderRadius:BorderRadius.circular(10)),child:const Icon(Icons.calendar_month_rounded,color:Color(0xFF9B7417),size:19)),
-    const SizedBox(width:10),
-    const Text('Financial year',style:TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w600)),
-    const SizedBox(width:6),
-    DropdownButtonHideUnderline(child:DropdownButton<int>(value:sorted.contains(selectedFyStart)?selectedFyStart:currentFy,isDense:true,borderRadius:BorderRadius.circular(12),items:sorted.map((y)=>DropdownMenuItem(value:y,child:Text('FY ${_fyLabel(y)}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:12)))).toList(),onChanged:(v){if(v!=null)setState(()=>selectedFyStart=v);})),
-    const SizedBox(width:16),
-    const Text('Month',style:TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w600)),
-    const SizedBox(width:6),
-    DropdownButtonHideUnderline(child:DropdownButton<int>(value:selectedMonth,isDense:true,borderRadius:BorderRadius.circular(12),items:[const DropdownMenuItem(value:0,child:Text('All months')),...List.generate(12,(i)=>DropdownMenuItem(value:i+1,child:Text(['January','February','March','April','May','June','July','August','September','October','November','December'][i])))],onChanged:(v){if(v!=null)setState(()=>selectedMonth=v);})),
-    const Spacer(),
-    Container(padding:const EdgeInsets.symmetric(horizontal:11,vertical:7),decoration:BoxDecoration(color:const Color(0xFFFFF8E8),borderRadius:BorderRadius.circular(9)),child:Text(_periodLabel,style:const TextStyle(fontSize:11,color:Color(0xFF8A6818),fontWeight:FontWeight.bold))),
-   ]));
+   Widget fyDropdown()=>DropdownButtonHideUnderline(child:DropdownButton<int>(
+    value:sorted.contains(selectedFyStart)?selectedFyStart:currentFy,isDense:true,borderRadius:BorderRadius.circular(12),
+    items:sorted.map((y)=>DropdownMenuItem(value:y,child:Text('FY ${_fyLabel(y)}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:12)))).toList(),
+    onChanged:(v){if(v!=null)setState(()=>selectedFyStart=v);}));
+   Widget monthDropdown()=>DropdownButtonHideUnderline(child:DropdownButton<int>(
+    value:selectedMonth,isDense:true,borderRadius:BorderRadius.circular(12),menuMaxHeight:420,
+    items:[const DropdownMenuItem(value:0,child:Text('All months')),...List.generate(12,(i)=>DropdownMenuItem(value:i+1,child:Text(['January','February','March','April','May','June','July','August','September','October','November','December'][i])))],
+    onChanged:(v){if(v!=null)setState(()=>selectedMonth=v);}));
+   return Container(color:Colors.white,padding:const EdgeInsets.symmetric(horizontal:14,vertical:9),child:LayoutBuilder(builder:(context,box){
+    final compact=box.maxWidth<620;
+    final calendar=Container(padding:const EdgeInsets.all(8),decoration:BoxDecoration(color:const Color(0xFFFFF5D9),borderRadius:BorderRadius.circular(10)),child:const Icon(Icons.calendar_month_rounded,color:Color(0xFF9B7417),size:19));
+    final period=Container(padding:const EdgeInsets.symmetric(horizontal:11,vertical:7),decoration:BoxDecoration(color:const Color(0xFFFFF8E8),borderRadius:BorderRadius.circular(9)),child:Text(_periodLabel,style:const TextStyle(fontSize:11,color:Color(0xFF8A6818),fontWeight:FontWeight.bold)));
+    if(compact)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Row(children:[calendar,const SizedBox(width:8),const Text('Financial year',style:TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w600)),const SizedBox(width:4),Expanded(child:fyDropdown())]),
+     const SizedBox(height:5),
+     Row(children:[const SizedBox(width:4),const Text('Month',style:TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w600)),const SizedBox(width:8),Expanded(child:monthDropdown()),period]),
+    ]);
+    return Row(children:[calendar,const SizedBox(width:10),const Text('Financial year',style:TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w600)),const SizedBox(width:6),fyDropdown(),const SizedBox(width:16),const Text('Month',style:TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w600)),const SizedBox(width:6),monthDropdown(),const Spacer(),period]);
+   }));
   }
   num _total(List<Map> data,String field)=>data.fold<num>(0,(v,r)=>v+(num.tryParse('${r[field]??0}'.replaceAll(',',''))??0));
   DateTime _periodStart()=>accountingPeriodStart(selectedFyStart,selectedMonth);
@@ -1220,7 +1226,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   Widget metricLink(String label,num value,IconData icon,Color color,bool currency,int page)=>
    InkWell(borderRadius:BorderRadius.circular(16),onTap:()=>setState(()=>selected=page),child:_metric(label,value,icon,color,currency));
   Widget recentCard(String title,IconData icon,List<Map> data,int page,String Function(Map) primary,String Function(Map) secondary){
-   return Expanded(child:InkWell(borderRadius:BorderRadius.circular(14),onTap:()=>setState(()=>selected=page),child:Container(
+   return InkWell(borderRadius:BorderRadius.circular(14),onTap:()=>setState(()=>selected=page),child:Container(
     padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFFE8ECF4))),
     child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
      Row(children:[Icon(icon,size:17,color:const Color(0xFFD6A52A)),const SizedBox(width:7),Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:13))),Text('View all',style:TextStyle(fontSize:10,color:Colors.blue.shade700))]),
@@ -1231,7 +1237,7 @@ class _BusinessHomeState extends State<BusinessHome> {
       Text(secondary(e),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10,color:Colors.black54)),
      ]))),
     ]),
-   )));
+   ));
   }
   return LayoutBuilder(builder:(context, constraints){
    final compact=constraints.maxHeight<760;
