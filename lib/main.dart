@@ -47,12 +47,12 @@ class BusinessManagerApp extends StatelessWidget {
     theme: ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFFD6A52A),
-        primary: const Color(0xFFD6A52A),
-        secondary: const Color(0xFF111111),
+        seedColor: const Color(0xFF17233D),
+        primary: const Color(0xFF17233D),
+        secondary: const Color(0xFFD6A52A),
         surface: Colors.white,
       ),
-      scaffoldBackgroundColor: const Color(0xFFF6F5F1),
+      scaffoldBackgroundColor: const Color(0xFFF3F5F9),
       visualDensity: VisualDensity.standard,
       pageTransitionsTheme: PageTransitionsTheme(builders: {
         TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
@@ -71,7 +71,7 @@ class BusinessManagerApp extends StatelessWidget {
         ),
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xFFF6F5F1),
+        backgroundColor: Color(0xFFF3F5F9),
         foregroundColor: Color(0xFF171717),
         elevation: 0,
         centerTitle: false,
@@ -743,7 +743,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    ),
   ]));
  }
- Widget _sideNav()=>Container(width:235,color:const Color(0xFF080808),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ Widget _sideNav()=>Container(width:250,color:const Color(0xFF101B31),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
   const Padding(padding:EdgeInsets.fromLTRB(20,28,16,24),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
    BrandMark(size:46),SizedBox(height:12),
    Text('DIGITECHIFIED',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold,letterSpacing:1.2)),
@@ -767,19 +767,19 @@ class _BusinessHomeState extends State<BusinessHome> {
   return Container(
    height:70,
    padding:EdgeInsets.symmetric(horizontal:compact?8:22),
-   color:Colors.white,
+   color:const Color(0xFF101B31),
    child:Row(children:[
     if(width<=850) Builder(builder:(ctx)=>IconButton(
      tooltip:'Open navigation menu',
      visualDensity:VisualDensity.compact,
-     icon:const Icon(Icons.menu_rounded,color:Color(0xFF263B67)),
+     icon:const Icon(Icons.menu_rounded,color:Colors.white),
      onPressed:()=>Scaffold.of(ctx).openDrawer(),
     )),
     SizedBox(width:compact?2:8),
     Expanded(child:Text(
      selected==0?'Business Overview':_moduleTitle(modules[selected]),
      maxLines:1,overflow:TextOverflow.ellipsis,
-     style:TextStyle(fontSize:compact?15:19,fontWeight:FontWeight.bold,color:const Color(0xFF17233D)),
+     style:TextStyle(fontSize:compact?15:19,fontWeight:FontWeight.bold,color:Colors.white),
     )),
     if(!compact) Chip(
      visualDensity:VisualDensity.compact,
@@ -797,10 +797,10 @@ class _BusinessHomeState extends State<BusinessHome> {
      visualDensity:VisualDensity.compact,
      tooltip:'Refresh entire app',
      onPressed:()=>html.window.location.reload(),
-     icon:const Icon(Icons.refresh_rounded),
+     icon:const Icon(Icons.refresh_rounded,color:Colors.white),
     ),
     if (CloudSyncService.configured && box.get('cloudToken') != null && !veryCompact)
-     IconButton(visualDensity:VisualDensity.compact,tooltip:'Sync now',onPressed:_syncOnStart,icon:const Icon(Icons.sync)),
+     IconButton(visualDensity:VisualDensity.compact,tooltip:'Sync now',onPressed:_syncOnStart,icon:const Icon(Icons.sync,color:Colors.white)),
     if (Hive.box(hiveBoxName).get('cloudAdminToken') != null && !veryCompact)
      IconButton(visualDensity:VisualDensity.compact,tooltip:'Return to Super Admin',onPressed:_returnToAdmin,icon:const Icon(Icons.admin_panel_settings,color:Color(0xFFB88919))),
     if (CloudSyncService.configured && box.get('cloudToken') != null)
@@ -1419,13 +1419,18 @@ class _BusinessHomeState extends State<BusinessHome> {
    ])));
   });
  }
- Widget _metric(String label,num value,IconData icon,Color color,bool currency)=>Card(elevation:0,color:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:const BorderSide(color:Color(0xFFE8ECF4))),child:Padding(padding:const EdgeInsets.all(16),child:Row(children:[
-  Container(width:42,height:42,decoration:BoxDecoration(color:color.withOpacity(.11),borderRadius:BorderRadius.circular(12)),child:Icon(icon,color:color)),const SizedBox(width:12),
-  Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.center,children:[
-   Text(label,style:const TextStyle(color:Colors.black54,fontSize:12),maxLines:1,overflow:TextOverflow.ellipsis),const SizedBox(height:5),
-   Text(currency?money(value):value.toStringAsFixed(0),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:Color(0xFF17233D)),maxLines:1,overflow:TextOverflow.ellipsis),
-  ]))
- ])));
+ Widget _metric(String label,num value,IconData icon,Color color,bool currency)=>Card(
+  elevation:1.5, shadowColor:const Color(0xFF17233D).withOpacity(.06), color:Colors.white,
+  shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20),side:const BorderSide(color:Color(0xFFE6EBF3))),
+  child:Padding(padding:const EdgeInsets.all(15),child:Row(children:[
+   Container(width:48,height:48,decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[color.withOpacity(.17),color.withOpacity(.07)]),borderRadius:BorderRadius.circular(15)),child:Icon(icon,color:color,size:23)),
+   const SizedBox(width:12),
+   Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.center,children:[
+    Text(label,style:const TextStyle(color:Color(0xFF778196),fontSize:11,fontWeight:FontWeight.w600),maxLines:1,overflow:TextOverflow.ellipsis),
+    const SizedBox(height:5),
+    Text(currency?money(value):value.toStringAsFixed(0),style:const TextStyle(fontSize:20,fontWeight:FontWeight.w800,color:Color(0xFF17233D)),maxLines:1,overflow:TextOverflow.ellipsis),
+   ]))
+  ])));
  Widget _action(String label,IconData icon,int page)=>OutlinedButton.icon(onPressed:()=>setState(()=>selected=page),icon:Icon(icon,size:17),label:Text(label));
 
  Widget _modulePage(String module){
