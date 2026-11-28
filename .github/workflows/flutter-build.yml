@@ -24,23 +24,6 @@ jobs:
           name: digitechified-business-manager-web
           path: build/web
 
-  windows:
-    name: Build Windows Desktop
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-      - run: Remove-Item -Recurse -Force windows -ErrorAction SilentlyContinue
-      - run: flutter create --platforms=windows --org com.digitechified --project-name business_manager .
-      - run: flutter pub get
-      - run: flutter build windows --release --dart-define=APP_ENV=test --dart-define=API_BASE_URL=https://digitechified-bm-test-api.onrender.com
-      - uses: actions/upload-artifact@v4
-        with:
-          name: digitechified-business-manager-windows
-          path: build/windows/x64/runner/Release/
-
   backend-check:
     name: Check Backend API
     runs-on: ubuntu-latest
