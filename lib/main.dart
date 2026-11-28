@@ -1347,10 +1347,28 @@ class _BusinessHomeState extends State<BusinessHome> {
   return LayoutBuilder(builder:(context, constraints){
    final compact=constraints.maxHeight<760;
    return Padding(padding:EdgeInsets.all(compact?14:20),child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    Row(children:[const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-     Text('Business Overview',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
-     Text('Live summary from all your business entries',style:TextStyle(fontSize:12,color:Colors.black54)),
-    ])),FilledButton.icon(onPressed:_quickAdd,icon:const Icon(Icons.add,size:18),label:const Text('Quick Entry'))]),
+    LayoutBuilder(builder:(context,header){
+     final narrow=header.maxWidth<430;
+     final heading=const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('Business Overview',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
+      Text('Live summary from all your business entries',style:TextStyle(fontSize:12,color:Colors.black54)),
+     ]);
+     final action=FilledButton.icon(
+      style:FilledButton.styleFrom(
+       minimumSize:Size(narrow?0:124,42),
+       padding:EdgeInsets.symmetric(horizontal:narrow?12:16,vertical:10),
+      ),
+      onPressed:_quickAdd,
+      icon:const Icon(Icons.add,size:18),
+      label:const Text('Quick Entry'),
+     );
+     return narrow
+      ?Column(crossAxisAlignment:CrossAxisAlignment.start,children:[heading,const SizedBox(height:10),action])
+      :Row(children:[const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Business Overview',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
+        Text('Live summary from all your business entries',style:TextStyle(fontSize:12,color:Colors.black54)),
+       ])),action]);
+    }),
     SizedBox(height:compact?10:16),
     LayoutBuilder(builder:(context,c){
      final count=c.maxWidth>1200?4:(c.maxWidth>560?3:2);
