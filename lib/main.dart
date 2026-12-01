@@ -627,7 +627,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   if(choice!=null&&mounted)setState(()=>selected=choice);
  }
 
-  String _moduleTitle(String module)=>module=='Vendor Payment Transactions'?'Vendor Pending Payment':module;
+  String _moduleTitle(String module)=>module=='Vendor Payment Transactions'?'Vendor Pending Payment':module=='Expenses'?'Bank Debit':module;
   String _fyLabel(int y)=>'$y-${(y+1).toString().substring(2)}';
   DateTime? _dateOf(Map r)=>parseAccountingDate(r);
   List<Map> _periodRows(String module)=>rows(module).where((r){final d=_dateOf(r);if(d==null)return selectedMonth==0;final fy=d.month>=4?d.year:d.year-1;return fy==selectedFyStart&&(selectedMonth==0||d.month==selectedMonth);}).toList();
