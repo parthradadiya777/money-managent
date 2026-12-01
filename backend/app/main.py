@@ -69,6 +69,9 @@ def initialize_partner_workspace():
                     role="super_admin",
                 )
                 db.add(admin)
+            elif admin.role == "super_admin":
+                # Keep the test super-admin password aligned with the configured Render secret.
+                admin.password_hash = hash_password(settings.superadmin_password)
         db.commit()
     finally:
         db.close()
