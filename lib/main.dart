@@ -856,7 +856,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   if(choice!=null&&mounted)setState(()=>selected=choice);
  }
 
-  String _moduleTitle(String module)=>module=='Vendor Payment Transactions'?'Vendor Pending Payment':module;
+  String _moduleTitle(String module)=>module=='Vendor Payment Transactions'?'Vendor Pending Payment':module=='Expenses'?'Bank Debit':module;
   String _fyLabel(int y)=>'$y-${(y+1).toString().substring(2)}';
   DateTime? _dateOf(Map r)=>parseAccountingDate(r);
   List<Map> _periodRows(String module)=>rows(module).where((r){final d=_dateOf(r);if(d==null)return selectedMonth==0;final fy=d.month>=4?d.year:d.year-1;return fy==selectedFyStart&&(selectedMonth==0||d.month==selectedMonth);}).toList();
@@ -1382,7 +1382,7 @@ class _BusinessHomeState extends State<BusinessHome> {
       metricLink('RTO',rtoQty,Icons.undo,const Color(0xFFB76A3C),false,2),
       metricLink('Vendor Payments Made',_total(paymentRows,'Amount'),Icons.payments,const Color(0xFF8A5BD1),true,7),
       metricLink('Bank Received',bankReceived,Icons.account_balance,const Color(0xFF16865B),true,4),
-      metricLink('Expenses',expenseTotal,Icons.receipt_long,const Color(0xFFDA8B25),true,5),
+      metricLink('Bank Debit',expenseTotal,Icons.receipt_long,const Color(0xFFDA8B25),true,5),
      ];
      return GridView.count(crossAxisCount:count,shrinkWrap:true,childAspectRatio:c.maxWidth/count/cardHeight,mainAxisSpacing:9,crossAxisSpacing:9,physics:const NeverScrollableScrollPhysics(),children:cards);
     }),
@@ -1412,7 +1412,7 @@ class _BusinessHomeState extends State<BusinessHome> {
      const SizedBox(width:8),
      SizedBox(width:220,child:recentCard('Bank Received',Icons.account_balance,recentBank,4,(e)=>'${e['Platform']??e['Firm / Account']??'Bank entry'} • ₹${e['Amount']??e['Credit']??e['Bank Received']??0}',(e)=>'${e['Date']??''}')),
      const SizedBox(width:8),
-     SizedBox(width:220,child:recentCard('Expenses',Icons.receipt_long,recentExpenses,5,(e)=>'${e['Expense']??0} • ${e['Details']??''}',(e)=>'${e['Date']??''}')),
+     SizedBox(width:220,child:recentCard('Bank Debit',Icons.receipt_long,recentExpenses,5,(e)=>'${e['Expense']??0} • ${e['Details']??''}',(e)=>'${e['Date']??''}')),
      const SizedBox(width:8),
      SizedBox(width:220,child:recentCard('Vendor Pending Payment',Icons.payments,recentPayments,7,(e)=>'${e['Vendor Name']??'Vendor'} • ₹${e['Amount']??0}',(e)=>'${e['Date']??''} • ${e['Payment Mode']??''}')),
     ]))),
