@@ -251,6 +251,7 @@ class _LoginPageState extends State<LoginPage> {
       final result = await CloudSyncService().authenticate(
         email: email.text.trim(), password: password.text, register: false,
       );
+      TextInput.finishAutofillContext(shouldSave: true);
       await widget.onAuthenticated(result['access_token'] as String, '${result['role'] ?? 'partner'}');
     } catch (e) {
       setState(() => error = e.toString().replaceFirst('Exception: ', ''));
@@ -262,7 +263,7 @@ class _LoginPageState extends State<LoginPage> {
   void dispose() { email.dispose(); password.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: Center(child: SingleChildScrollView(
+    body: AutofillGroup(child: Center(child: SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
@@ -274,9 +275,9 @@ class _LoginPageState extends State<LoginPage> {
             const SizedBox(height: 4),
             const Text('Business Manager', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
             const SizedBox(height: 24),
-            TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Login ID')),
+            TextField(controller: email, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username], textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'Login ID')),
             const SizedBox(height: 12),
-            TextField(controller: password, obscureText: obscure, decoration: InputDecoration(labelText: 'Password',
+            TextField(controller: password, obscureText: obscure, autofillHints: const [AutofillHints.password], onSubmitted: (_) => busy ? null : submit(), decoration: InputDecoration(labelText: 'Password',
               suffixIcon: IconButton(icon: Icon(obscure ? Icons.visibility : Icons.visibility_off), onPressed: () => setState(() => obscure = !obscure)))),
             if (error != null) ...[const SizedBox(height: 12), Text(error!, style: const TextStyle(color: Colors.red))],
             const SizedBox(height: 18),
@@ -286,7 +287,7 @@ class _LoginPageState extends State<LoginPage> {
           ]),
         )),
       ),
-    )),
+    ))),
   );
 }
 
