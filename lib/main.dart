@@ -1377,7 +1377,7 @@ class _BusinessHomeState extends State<BusinessHome> {
      final deliveredQty=(orderQty-returnQty-rtoQty).clamp(0,double.infinity);
      final cards=[
       metricLink('Total Orders',orderQty,Icons.shopping_bag_outlined,const Color(0xFFD6A52A),false,1),
-      metricLink('Delivered',deliveredQty,Icons.check_circle_outline,const Color(0xFF16865B),false,1),
+      metricLink('Packed',orderQty,Icons.inventory_2_outlined,const Color(0xFF16865B),false,1),
       metricLink('Returns',returnQty,Icons.assignment_return,const Color(0xFFD65A5A),false,2),
       metricLink('RTO',rtoQty,Icons.undo,const Color(0xFFB76A3C),false,2),
       metricLink('Vendor Payments Made',_total(paymentRows,'Amount'),Icons.payments,const Color(0xFF8A5BD1),true,7),
@@ -1399,10 +1399,9 @@ class _BusinessHomeState extends State<BusinessHome> {
       final qty=list.fold<num>(0,(v,e)=>v+(num.tryParse('${e['Orders Qty']??0}')??0));
       final platformReturns=returnRows.where((e)=>'${e['Platform']??'Unknown'}'.toLowerCase()==p.toLowerCase()&&'${e['RTO / Return']??''}'.toLowerCase()=='return').fold<num>(0,(v,e)=>v+(num.tryParse('${e['Details']??0}')??0));
       final platformRto=returnRows.where((e)=>'${e['Platform']??'Unknown'}'.toLowerCase()==p.toLowerCase()&&'${e['RTO / Return']??''}'.toLowerCase()=='rto').fold<num>(0,(v,e)=>v+(num.tryParse('${e['Details']??0}')??0));
-      final delivered=(qty-platformReturns-platformRto).clamp(0,double.infinity);
       return SizedBox(width:150,child:InkWell(onTap:()=>setState(()=>selected=1),borderRadius:BorderRadius.circular(10),child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(10),border:Border.all(color:const Color(0xFFE8ECF4))),child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
        Text(p,style:const TextStyle(fontSize:12,fontWeight:FontWeight.bold),maxLines:1,overflow:TextOverflow.ellipsis),
-       Text('Delivered ${delivered.toStringAsFixed(0)}',style:const TextStyle(fontSize:11,color:Color(0xFF16865B)),maxLines:1),
+       Text('Packed ${qty.toStringAsFixed(0)}',style:const TextStyle(fontSize:11,color:Color(0xFF16865B)),maxLines:1),
        Text('Return ${platformReturns.toStringAsFixed(0)} • RTO ${platformRto.toStringAsFixed(0)}',style:const TextStyle(fontSize:10,color:Colors.black54),maxLines:1,overflow:TextOverflow.ellipsis),
       ]))));
      })),
