@@ -1129,7 +1129,7 @@ class _BusinessHomeState extends State<BusinessHome> {
       metricLink('RTO',rtoQty,Icons.undo,const Color(0xFFB76A3C),false,2),
       metricLink('Vendor Payments Made',_total(paymentRows,'Amount'),Icons.payments,const Color(0xFF8A5BD1),true,7),
       metricLink('Bank Received',bankReceived,Icons.account_balance,const Color(0xFF16865B),true,4),
-      metricLink('Expenses',expenseTotal,Icons.receipt_long,const Color(0xFFDA8B25),true,5),
+      metricLink('Bank Debit',expenseTotal,Icons.receipt_long,const Color(0xFFDA8B25),true,5),
      ];
      return GridView.count(crossAxisCount:count,childAspectRatio:c.maxWidth/count/cardHeight,mainAxisSpacing:9,crossAxisSpacing:9,physics:const NeverScrollableScrollPhysics(),children:cards);
     })),
@@ -1154,7 +1154,7 @@ class _BusinessHomeState extends State<BusinessHome> {
      const SizedBox(width:8),
      recentCard('Bank Received',Icons.account_balance,recentBank,4,(e)=>'${e['Platform']??e['Firm / Account']??'Bank entry'} • ₹${e['Amount']??e['Credit']??e['Bank Received']??0}',(e)=>'${e['Date']??''}'),
      const SizedBox(width:8),
-     recentCard('Expenses',Icons.receipt_long,recentExpenses,5,(e)=>'${e['Expense']??0} • ${e['Details']??''}',(e)=>'${e['Date']??''}'),
+     recentCard('Bank Debit',Icons.receipt_long,recentExpenses,5,(e)=>'${e['Expense']??0} • ${e['Details']??''}',(e)=>'${e['Date']??''}'),
      const SizedBox(width:8),
      recentCard('Vendor Pending Payment',Icons.payments,recentPayments,7,(e)=>'${e['Vendor Name']??'Vendor'} • ₹${e['Amount']??0}',(e)=>'${e['Date']??''} • ${e['Payment Mode']??''}'),
     ])),
