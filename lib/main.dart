@@ -1481,13 +1481,15 @@ class _BusinessHomeState extends State<BusinessHome> {
      Positioned.fill(child:DropzoneView(onCreated:(controller)=>_dropController=controller,onDrop:(event)async{
       if(_pdfImporting||_dropController==null)return;
       try{
-       final name=await _dropController!.getFilename(event);
-       final mime=await _dropController!.getFileMIME(event);
-       if(!name.toLowerCase().endsWith('.pdf')&&mime!='application/pdf'){
+       final controller=_dropController;
+       if(controller==null||event==null)throw Exception('Dropped file was not received. Please try again.');
+       final name=await controller.getFilename(event);
+       if(!name.toLowerCase().trim().endsWith('.pdf')){
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Please drop a PDF file only.')));
         return;
        }
-       final data=await _dropController!.getFileData(event);
+       final data=await controller.getFileData(event);
+       if(data.isEmpty)throw Exception('The dropped PDF is empty or could not be read.');
        await _importShippingPdf(droppedFile:PlatformFile(name:name,size:data.length,bytes:data));
       }catch(e){
        if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not read dropped PDF: $e')));
