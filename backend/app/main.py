@@ -46,7 +46,8 @@ def _write_admin_log(db: Session, admin_id: UUID, tenant_id: UUID, action: str, 
 
 
 def _activity_email_allowed(user: Principal, action: str, record_id: str) -> bool:
-    allowed = user.role != "super_admin"
+    # Notify for partner and Super Admin changes alike, including Admin Mode edits.
+    allowed = True
     print(
         "Activity email decision: "
         f"actor={user.email}; role={user.role}; impersonating={user.impersonating}; "
