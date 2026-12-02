@@ -314,6 +314,33 @@ class _AdminHomeState extends State<AdminHome> {
     finally { if (mounted) setState(() => loading = false); }
   }
 
+  Future<void> _showSystemActivity() async {
+    try {
+      final activities = await api.fetchAdminActivity(limit: 500);
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('All Business Activity'),
+        content: SizedBox(width: 820, height: 600, child: activities.isEmpty
+          ? const Center(child: Text('No activity recorded yet.'))
+          : ListView.separated(itemCount: activities.length, separatorBuilder: (_, __) => const Divider(height: 1), itemBuilder: (_, i) {
+              final a = activities[i];
+              final dt = DateTime.tryParse('${a['created_at'] ?? ''}')?.toLocal();
+              final when = dt == null ? '' : '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+              return ExpansionTile(
+                leading: Icon(a['action'] == 'create' ? Icons.add_circle_outline : Icons.edit_note, color: const Color(0xFFB88919)),
+                title: Text('${a['action']}'.toUpperCase() + ' • ${a['module']}'),
+                subtitle: Text('By ${a['actor_email']} • ${a['record_id']} • $when'),
+                children: [
+                  Padding(padding: const EdgeInsets.all(12), child: SelectableText('BEFORE\n${jsonEncode(a['before'] ?? '(New record)')}\n\nAFTER\n${jsonEncode(a['after'])}')),
+                ],
+              );
+            })),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
   Future<void> _showPartnerActivity() async {
     try {
       final activities = await api.fetchPartnerActivity(limit: 500);
@@ -536,6 +563,7 @@ class _AdminHomeState extends State<AdminHome> {
           ])),
           Wrap(spacing: 8, runSpacing: 8, children: [
             OutlinedButton.icon(onPressed: _showPartnerActivity, icon: const Icon(Icons.history), label: const Text('Partner Activity')),
+            OutlinedButton.icon(onPressed: _showSystemActivity, icon: const Icon(Icons.notifications_active_outlined), label: const Text('All Activity')),
             FilledButton.icon(onPressed: _createPartner, icon: const Icon(Icons.add), label: const Text('Add Partner')),
           ]),
         ]),
