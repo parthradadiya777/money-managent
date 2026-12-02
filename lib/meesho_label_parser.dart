@@ -56,7 +56,7 @@ class MeeshoLabelParser {
 
         final skuRow = RegExp(
           r'SKU\s+Size\s+Qty\s+Color\s+Order\s+No\.?\s*'
-          r'([A-Za-z0-9]{6,20})\s+'
+          r'([A-Za-z0-9][A-Za-z0-9-]{3,24})\s+'
           r'(Free\s+Size|XS|S|M|L|XL|XXL|3XL|4XL|One\s+Size)\s+'
           r'(\d+)\s+'
           r'([A-Za-z][A-Za-z -]{0,25}?)\s+'
