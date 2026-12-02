@@ -13,6 +13,7 @@ from .config import settings
 from .database import Base, engine, get_db
 from .models import Tenant, User, Partner, BusinessRecord, AuditLog, AdminAccessLog, UserSecurity, ActivityEvent
 from .schemas import RegisterIn, LoginIn, PartnerCreateIn, PartnerUpdateIn, PasswordResetIn, RecordIn, RecordBatchIn
+from .security import hash_password, verify_password, create_access_token, decode_access_token
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="Digitechified Business Manager API", version="0.2.0")
