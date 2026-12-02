@@ -354,36 +354,46 @@ def list_records(module: str | None = None, limit: int = 1000, offset: int = 0, 
     return {"records": [{"record_id": x.record_id, "module": x.module, "payload": x.payload, "updated_at": x.updated_at.isoformat()} for x in items], "limit": safe_limit, "offset": safe_offset}
 
 
+@app.get("/api/admin/activity")
+def list_activity(limit: int = 100, offset: int = 0, admin: Principal = Depends(require_admin), db: Session = Depends(get_db)):
+    safe_limit = max(1, min(limit, 500))
+    safe_offset = max(0, offset)
+    rows = db.scalars(select(ActivityEvent).order_by(ActivityEvent.created_at.desc()).offset(safe_offset).limit(safe_limit)).all()
+    return {"activities": [{"id": str(x.id), "tenant_id": str(x.tenant_id), "actor_email": x.actor_email, "module": x.module, "record_id": x.record_id, "action": x.action, "before": x.before_data, "after": x.after_data, "created_at": x.created_at.isoformat()} for x in rows]}
+
 @app.put("/api/records")
 def upsert_record(data: RecordIn, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == data.record_id))
     action = "update" if item else "create"
-    if item:
-        item.module, item.payload = data.module, data.payload
+    before_data = dict(item.payload) if item else None
+    if item: item.module, item.payload = data.module, data.payload
     else:
         item = BusinessRecord(tenant_id=user.tenant_id, record_id=data.record_id, module=data.module, payload=data.payload)
         db.add(item)
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action=action, module=data.module, record_id=data.record_id))
-    db.commit()
-    return {"ok": True, "record_id": data.record_id}
-
+    event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=data.module, record_id=data.record_id, action=action, before_data=before_data, after_data=data.payload)
+    db.add(event); db.commit(); db.refresh(event)
+    sent = _send_activity_email(db, event)
+    return {"ok": True, "record_id": data.record_id, "activity_logged": True, "email_sent": sent}
 
 @app.put("/api/records/batch")
 def batch_upsert(data: RecordBatchIn, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
-    saved = 0
+    events = []
     for record in data.records:
         item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == record.record_id))
         action = "update" if item else "create"
-        if item:
-            item.module, item.payload = record.module, record.payload
-        else:
-            db.add(BusinessRecord(tenant_id=user.tenant_id, record_id=record.record_id, module=record.module, payload=record.payload))
+        before_data = dict(item.payload) if item else None
+        if item: item.module, item.payload = record.module, record.payload
+        else: db.add(BusinessRecord(tenant_id=user.tenant_id, record_id=record.record_id, module=record.module, payload=record.payload))
         db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action=action, module=record.module, record_id=record.record_id))
-        saved += 1
+        event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=record.module, record_id=record.record_id, action=action, before_data=before_data, after_data=record.payload)
+        db.add(event); events.append(event)
     db.commit()
-    return {"ok": True, "saved": saved}
-
-
+    sent = 0
+    for event in events:
+        db.refresh(event)
+        if _send_activity_email(db, event): sent += 1
+    return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": sent}
 @app.post("/api/orders/parse-label-pdf")
 async def parse_label_pdf(
     file: UploadFile = File(...),
