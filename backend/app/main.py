@@ -116,7 +116,7 @@ def _send_activity_email(db: Session, event: ActivityEvent):
                 text_lines.append(f"{key}: {display_value(old_value)}  ->  {display_value(new_value)}")
     else:
         text_lines.append("No field-level differences were detected.")
-    body = "\\n".join(text_lines)
+    body = "\n".join(text_lines)
 
     table_rows = []
     if change_rows:
@@ -164,6 +164,7 @@ def _send_activity_email(db: Session, event: ActivityEvent):
       </div>
     </div>
     """
+    subject = f"[Digitechified] {action_title}: {event.module} - {event.record_id}"
     payload = {
         "sender": {
             "name": settings.brevo_from_name or "Digitechified Business Manager",
