@@ -1483,14 +1483,20 @@ class _BusinessHomeState extends State<BusinessHome> {
       onDropFile:(file)async{
        if(_pdfImporting)return;
        try{
-        final controller=_dropController;
-        if(controller==null)throw Exception('Upload area is not ready. Refresh the page and try again.');
-        final name=file.name;
+         final name=file.name;
         if(!name.toLowerCase().trim().endsWith('.pdf')){
          if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Please drop a PDF file only.')));
          return;
         }
-        final data=await controller.getFileData(file);
+        // Read the browser File directly. This avoids the plugin's temporary
+        // file-handle lookup that can throw NotFoundError in Chrome.
+        final webFile=file.webFile as html.File;
+        final reader=html.FileReader();
+        reader.readAsArrayBuffer(webFile);
+        await reader.onLoadEnd.first;
+        final result=reader.result;
+        if(result==null)throw Exception('Browser could not read the dropped PDF.');
+        final data=result is ByteBuffer?Uint8List.view(result):result is Uint8List?result:Uint8List.fromList((result as List<int>));
         if(data.isEmpty)throw Exception('The dropped PDF is empty or could not be read.');
         await _importShippingPdf(droppedFile:PlatformFile(name:name,size:data.length,bytes:data));
        }catch(e){
