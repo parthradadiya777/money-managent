@@ -434,7 +434,7 @@ def upsert_record(data: RecordIn, user: Principal = Depends(current_user), db: S
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action=action, module=data.module, record_id=data.record_id))
     event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=data.module, record_id=data.record_id, action=action, before_data=before_data, after_data=data.payload)
     db.add(event); db.commit(); db.refresh(event)
-    sent = _send_activity_email(db, event) if action == "create" else False
+    sent = _send_activity_email(db, event) if user.role != "super_admin" else False
     return {"ok": True, "record_id": data.record_id, "activity_logged": True, "email_sent": sent}
 
 @app.put("/api/records/batch")
@@ -453,7 +453,7 @@ def batch_upsert(data: RecordBatchIn, user: Principal = Depends(current_user), d
     sent = 0
     for event in events:
         db.refresh(event)
-        if event.action == "create" and _send_activity_email(db, event): sent += 1
+        if user.role != "super_admin" and _send_activity_email(db, event): sent += 1
     return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": sent}
 @app.post("/api/orders/parse-label-pdf")
 async def parse_label_pdf(
@@ -531,7 +531,21 @@ def remove_record(record_id: str, user: Principal = Depends(current_user), db: S
     item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == record_id))
     if not item:
         raise HTTPException(status_code=404, detail="Record not found")
+    deleted_payload = dict(item.payload or {})
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action="delete", module=item.module, record_id=item.record_id))
+    event = ActivityEvent(
+        tenant_id=user.tenant_id,
+        actor_user_id=user.id,
+        actor_email=user.email,
+        module=item.module,
+        record_id=item.record_id,
+        action="delete",
+        before_data=deleted_payload,
+        after_data=deleted_payload,
+    )
+    db.add(event)
     db.delete(item)
     db.commit()
-    return {"ok": True}
+    db.refresh(event)
+    sent = _send_activity_email(db, event) if user.role != "super_admin" else False
+    return {"ok": True, "activity_logged": True, "email_sent": sent}
