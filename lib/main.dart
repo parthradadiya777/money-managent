@@ -7,7 +7,6 @@ import 'package:file_saver/file_saver.dart';
 import 'package:excel/excel.dart' hide Border;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'dart:math';
-import 'dart:html' as html;
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'dart:typed_data';
@@ -1488,15 +1487,11 @@ class _BusinessHomeState extends State<BusinessHome> {
          if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Please drop a PDF file only.')));
          return;
         }
-        // Read the browser File directly. This avoids the plugin's temporary
-        // file-handle lookup that can throw NotFoundError in Chrome.
-        final webFile=file.webFile as html.File;
-        final reader=html.FileReader();
-        reader.readAsArrayBuffer(webFile);
-        await reader.onLoadEnd.first;
-        final result=reader.result;
-        if(result==null)throw Exception('Browser could not read the dropped PDF.');
-        final data=result is ByteBuffer?Uint8List.view(result):result is Uint8List?result:Uint8List.fromList((result as List<int>));
+        final controller=_dropController;
+        if(controller==null)throw Exception('Upload area is not ready. Refresh the page and try again.');
+        // Stream bytes from the Dropzone API instead of resolving a temporary file handle.
+        final chunks=await controller.getFileStream(file).fold<List<int>>(<int>[],(all,chunk){all.addAll(chunk);return all;});
+        final data=Uint8List.fromList(chunks);
         if(data.isEmpty)throw Exception('The dropped PDF is empty or could not be read.');
         await _importShippingPdf(droppedFile:PlatformFile(name:name,size:data.length,bytes:data));
        }catch(e){
