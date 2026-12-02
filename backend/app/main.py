@@ -5,12 +5,12 @@ import json
 import html
 import urllib.request
 import urllib.error
-from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile, File, Form
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from .config import settings
-from .database import Base, engine, get_db
+from .database import Base, engine, get_db, SessionLocal
 from .models import Tenant, User, Partner, BusinessRecord, AuditLog, AdminAccessLog, UserSecurity, ActivityEvent
 from .schemas import RegisterIn, LoginIn, PartnerCreateIn, PartnerUpdateIn, PasswordResetIn, RecordIn, RecordBatchIn
 from .security import hash_password, verify_password, create_access_token, decode_access_token
@@ -53,6 +53,24 @@ def _activity_email_allowed(user: Principal, action: str, record_id: str) -> boo
         f"action={action}; record_id={record_id}; send_allowed={allowed}"
     )
     return allowed
+
+
+
+def _send_activity_emails_background(event_ids: list[str]):
+    """Send committed activity notifications after the API response, using a fresh DB session."""
+    db = SessionLocal()
+    try:
+        for event_id in event_ids:
+            try:
+                event = db.get(ActivityEvent, UUID(event_id))
+                if event is None:
+                    print(f"Background activity email skipped: event not found; event_id={event_id}")
+                    continue
+                _send_activity_email(db, event)
+            except Exception as exc:
+                print(f"Background activity email failed: event_id={event_id}; error={exc}")
+    finally:
+        db.close()
 
 
 def _send_activity_email(db: Session, event: ActivityEvent):
@@ -503,7 +521,7 @@ def list_activity(limit: int = 100, offset: int = 0, admin: Principal = Depends(
     return {"activities": [{"id": str(x.id), "tenant_id": str(x.tenant_id), "actor_email": x.actor_email, "module": x.module, "record_id": x.record_id, "action": x.action, "before": x.before_data, "after": x.after_data, "created_at": x.created_at.isoformat()} for x in rows]}
 
 @app.put("/api/records")
-def upsert_record(data: RecordIn, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+def upsert_record(data: RecordIn, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == data.record_id))
     action = "update" if item else "create"
     before_data = dict(item.payload) if item else None
@@ -514,11 +532,12 @@ def upsert_record(data: RecordIn, user: Principal = Depends(current_user), db: S
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action=action, module=data.module, record_id=data.record_id))
     event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=data.module, record_id=data.record_id, action=action, before_data=before_data, after_data=data.payload)
     db.add(event); db.commit(); db.refresh(event)
-    sent = _send_activity_email(db, event) if _activity_email_allowed(user, action, data.record_id) else False
-    return {"ok": True, "record_id": data.record_id, "activity_logged": True, "email_sent": sent}
+    queued = _activity_email_allowed(user, action, data.record_id)
+    if queued: background_tasks.add_task(_send_activity_emails_background, [str(event.id)])
+    return {"ok": True, "record_id": data.record_id, "activity_logged": True, "email_sent": False, "email_queued": queued}
 
 @app.put("/api/records/batch")
-def batch_upsert(data: RecordBatchIn, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+def batch_upsert(data: RecordBatchIn, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     events = []
     for record in data.records:
         item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == record.record_id))
@@ -530,11 +549,9 @@ def batch_upsert(data: RecordBatchIn, user: Principal = Depends(current_user), d
         event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=record.module, record_id=record.record_id, action=action, before_data=before_data, after_data=record.payload)
         db.add(event); events.append(event)
     db.commit()
-    sent = 0
-    for event in events:
-        db.refresh(event)
-        if _activity_email_allowed(user, event.action, event.record_id) and _send_activity_email(db, event): sent += 1
-    return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": sent}
+    queued_ids = [str(event.id) for event in events if _activity_email_allowed(user, event.action, event.record_id)]
+    if queued_ids: background_tasks.add_task(_send_activity_emails_background, queued_ids)
+    return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": 0, "emails_queued": len(queued_ids)}
 @app.post("/api/orders/parse-label-pdf")
 async def parse_label_pdf(
     file: UploadFile = File(...),
@@ -607,7 +624,7 @@ async def parse_label_pdf(
 
 
 @app.delete("/api/records/{record_id}")
-def remove_record(record_id: str, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+def remove_record(record_id: str, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == record_id))
     if not item:
         raise HTTPException(status_code=404, detail="Record not found")
@@ -627,5 +644,6 @@ def remove_record(record_id: str, user: Principal = Depends(current_user), db: S
     db.delete(item)
     db.commit()
     db.refresh(event)
-    sent = _send_activity_email(db, event) if _activity_email_allowed(user, "delete", record_id) else False
-    return {"ok": True, "activity_logged": True, "email_sent": sent}
+    queued = _activity_email_allowed(user, "delete", record_id)
+    if queued: background_tasks.add_task(_send_activity_emails_background, [str(event.id)])
+    return {"ok": True, "activity_logged": True, "email_sent": False, "email_queued": queued}
