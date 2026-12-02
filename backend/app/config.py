@@ -10,6 +10,12 @@ class Settings(BaseSettings):
     app_env: str = "production"
     superadmin_email: str | None = None
     superadmin_password: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    smtp_use_ssl: bool = False
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
