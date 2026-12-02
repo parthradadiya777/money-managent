@@ -1760,7 +1760,14 @@ class _BusinessHomeState extends State<BusinessHome> {
    if(record.values.every((v)=>'$v'.trim().isEmpty)){
     if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Please enter at least one field.')));
    }else{
+    record['_syncId']=_newSyncId();
     final list=rows(module)..add(record);await saveRows(module,list);
+    // When a historical November transaction is added, switch the page
+    // period to that transaction's month so the saved row is immediately visible.
+    if(module=='Vendor Payment Transactions'){
+     final enteredDate=parseAccountingDate(record);
+     if(enteredDate!=null){selectedFyStart=enteredDate.month>=4?enteredDate.year:enteredDate.year-1;selectedMonth=enteredDate.month;}
+    }
     if(mounted){setState((){});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Record added successfully.')));}
    }
   }
