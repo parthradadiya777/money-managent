@@ -1512,6 +1512,8 @@ class _BusinessHomeState extends State<BusinessHome> {
       filled:true,fillColor:Colors.white,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:const BorderSide(color:Color(0xFFE5DFD2))),
      )),
     const SizedBox(height:8),
+    Row(children:[OutlinedButton.icon(onPressed:()async{final d=await showDatePicker(context:context,initialDate:DateTime.now(),firstDate:DateTime(2020),lastDate:DateTime(2100));if(d!=null){setState(()=>_dailyDateFilter='${d.year.toString().padLeft(4,'0')}-${d.month.toString().padLeft(2,'0')}-${d.day.toString().padLeft(2,'0')}');}},icon:const Icon(Icons.calendar_month),label:const Text('Search by date')),if(_dailyDateFilter!=null)TextButton(onPressed:()=>setState(()=>_dailyDateFilter=null),child:const Text('Clear date'))]),
+    const SizedBox(height:8),
     Row(children:[
      Expanded(child:Text('${filtered.length} records found • Showing ${filtered.isEmpty?0:startIndex+1}-${(startIndex+visible.length)}',style:const TextStyle(color:Colors.black54,fontSize:12))),
      const Text('100 per page',style:TextStyle(color:Color(0xFF8A6818),fontSize:12,fontWeight:FontWeight.w600)),
