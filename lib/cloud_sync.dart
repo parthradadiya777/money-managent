@@ -75,6 +75,14 @@ class CloudSyncService {
         .toList();
   }
 
+  Future<List<Map<String, dynamic>>> fetchAdminActivity({int limit = 300}) async {
+    final response = await http.get(_uri('/api/admin/activity?limit=$limit'), headers: _headers);
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not load system activity');
+    }
+    return (data['activities'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
   Future<List<Map<String, dynamic>>> fetchPartnerActivity({String? tenantId, int limit = 300}) async {
     final query = <String, String>{'limit': '$limit'};
     if (tenantId != null && tenantId.isNotEmpty) query['tenant_id'] = tenantId;
