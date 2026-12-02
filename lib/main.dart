@@ -799,8 +799,8 @@ class _BusinessHomeState extends State<BusinessHome> {
     ),
     IconButton(
      visualDensity:VisualDensity.compact,
-     tooltip:'Refresh entire app',
-     onPressed:()=>html.window.location.reload(),
+     tooltip:'Refresh view',
+     onPressed:()=>setState((){}),
      icon:const Icon(Icons.refresh_rounded,color:Colors.white),
     ),
     if (CloudSyncService.configured && box.get('cloudToken') != null && !veryCompact)
