@@ -2,9 +2,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 import json
-import smtplib
-import ssl
-from email.message import EmailMessage
+import json
+import urllib.request
+import urllib.error
 from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
@@ -13,7 +13,6 @@ from .config import settings
 from .database import Base, engine, get_db
 from .models import Tenant, User, Partner, BusinessRecord, AuditLog, AdminAccessLog, UserSecurity, ActivityEvent
 from .schemas import RegisterIn, LoginIn, PartnerCreateIn, PartnerUpdateIn, PasswordResetIn, RecordIn, RecordBatchIn
-from .security import hash_password, verify_password, create_access_token, decode_access_token
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="Digitechified Business Manager API", version="0.2.0")
@@ -43,33 +42,61 @@ def _partner_for_tenant(db: Session, tenant_id: UUID):
 def _write_admin_log(db: Session, admin_id: UUID, tenant_id: UUID, action: str, details: str = ""):
     db.add(AdminAccessLog(admin_user_id=admin_id, tenant_id=tenant_id, action=action, details=details[:2000]))
 
+
 def _send_activity_email(db: Session, event: ActivityEvent):
-    if not all([settings.smtp_host, settings.smtp_user, settings.smtp_password, settings.smtp_from]):
+    if not settings.brevo_api_key or not settings.brevo_from_email:
+        print("Activity email skipped: Brevo API configuration is missing")
         return False
     recipients = {event.actor_email.strip().lower()}
-    recipients.update(x.strip().lower() for x in db.scalars(select(User.email).where(User.role == 'super_admin')).all() if x and x.strip())
-    recipients.discard('')
-    if not recipients: return False
+    recipients.update(
+        x.strip().lower()
+        for x in db.scalars(select(User.email).where(User.role == "super_admin")).all()
+        if x and x.strip()
+    )
+    recipients.discard("")
+    if not recipients:
+        return False
     tenant = db.get(Tenant, event.tenant_id)
     stamp = event.created_at.isoformat() if event.created_at else datetime.now(timezone.utc).isoformat()
-    before = json.dumps(event.before_data, ensure_ascii=False, indent=2, default=str) if event.before_data is not None else '(New record)'
-    after = json.dumps(event.after_data, ensure_ascii=False, indent=2, default=str)
-    msg = EmailMessage()
-    msg['Subject'] = '[Digitechified] ' + event.action.title() + ' - ' + event.module + ' - ' + event.record_id
-    msg['From'] = settings.smtp_from
-    msg['To'] = ', '.join(sorted(recipients))
-    msg.set_content('Activity: ' + event.action.upper() + '\nModule: ' + event.module + '\nRecord ID: ' + event.record_id + '\nBusiness: ' + (tenant.name if tenant else str(event.tenant_id)) + '\nChanged by: ' + event.actor_email + '\nDate/time UTC: ' + stamp + '\n\nBEFORE:\n' + before + '\n\nAFTER:\n' + after)
+    details = json.dumps(event.after_data, ensure_ascii=False, indent=2, default=str)
+    subject = f"[Digitechified] New {event.module} entry - {event.record_id}"
+    body = (
+        f"New entry created in Digitechified Business Manager\\n\\n"
+        f"Module: {event.module}\\n"
+        f"Record ID: {event.record_id}\\n"
+        f"Business: {tenant.name if tenant else str(event.tenant_id)}\\n"
+        f"Created by: {event.actor_email}\\n"
+        f"Date/time (UTC): {stamp}\\n\\n"
+        f"Entry details:\\n{details}"
+    )
+    payload = {
+        "sender": {
+            "name": settings.brevo_from_name or "Digitechified Business Manager",
+            "email": settings.brevo_from_email,
+        },
+        "to": [{"email": address} for address in sorted(recipients)],
+        "subject": subject,
+        "textContent": body,
+    }
+    request = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "accept": "application/json",
+            "api-key": settings.brevo_api_key,
+            "content-type": "application/json",
+        },
+        method="POST",
+    )
     try:
-        if settings.smtp_use_ssl:
-            with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, context=ssl.create_default_context(), timeout=15) as server:
-                server.login(settings.smtp_user, settings.smtp_password); server.send_message(msg)
-        else:
-            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
-                server.ehlo(); server.starttls(context=ssl.create_default_context()); server.ehlo()
-                server.login(settings.smtp_user, settings.smtp_password); server.send_message(msg)
-        return True
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return 200 <= response.status < 300
+    except urllib.error.HTTPError as exc:
+        error_body = exc.read(1000).decode("utf-8", errors="replace")
+        print(f"Activity email delivery failed: Brevo HTTP {exc.code}: {error_body}")
+        return False
     except Exception as exc:
-        print('Activity email delivery failed: ' + str(exc))
+        print("Activity email delivery failed: " + str(exc))
         return False
 
 
@@ -373,7 +400,7 @@ def upsert_record(data: RecordIn, user: Principal = Depends(current_user), db: S
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action=action, module=data.module, record_id=data.record_id))
     event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=data.module, record_id=data.record_id, action=action, before_data=before_data, after_data=data.payload)
     db.add(event); db.commit(); db.refresh(event)
-    sent = _send_activity_email(db, event)
+    sent = _send_activity_email(db, event) if action == "create" else False
     return {"ok": True, "record_id": data.record_id, "activity_logged": True, "email_sent": sent}
 
 @app.put("/api/records/batch")
@@ -392,7 +419,7 @@ def batch_upsert(data: RecordBatchIn, user: Principal = Depends(current_user), d
     sent = 0
     for event in events:
         db.refresh(event)
-        if _send_activity_email(db, event): sent += 1
+        if event.action == "create" and _send_activity_email(db, event): sent += 1
     return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": sent}
 @app.post("/api/orders/parse-label-pdf")
 async def parse_label_pdf(
