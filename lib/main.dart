@@ -1478,23 +1478,27 @@ class _BusinessHomeState extends State<BusinessHome> {
    if(isDaily)Container(
     height:112,margin:const EdgeInsets.only(top:14),decoration:BoxDecoration(color:const Color(0xFFFFFCF4),borderRadius:BorderRadius.circular(16),border:Border.all(color:const Color(0xFFD6A52A),width:1.4)),
     child:Stack(children:[
-     Positioned.fill(child:DropzoneView(onCreated:(controller)=>_dropController=controller,onDrop:(event)async{
-      if(_pdfImporting||_dropController==null)return;
-      try{
-       final controller=_dropController;
-       if(controller==null||event==null)throw Exception('Dropped file was not received. Please try again.');
-       final name=await controller.getFilename(event);
-       if(!name.toLowerCase().trim().endsWith('.pdf')){
-        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Please drop a PDF file only.')));
-        return;
+     Positioned.fill(child:DropzoneView(
+      onCreated:(controller)=>_dropController=controller,
+      onDropFile:(file)async{
+       if(_pdfImporting)return;
+       try{
+        final controller=_dropController;
+        if(controller==null)throw Exception('Upload area is not ready. Refresh the page and try again.');
+        final name=file.name;
+        if(!name.toLowerCase().trim().endsWith('.pdf')){
+         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Please drop a PDF file only.')));
+         return;
+        }
+        final data=await controller.getFileData(file);
+        if(data.isEmpty)throw Exception('The dropped PDF is empty or could not be read.');
+        await _importShippingPdf(droppedFile:PlatformFile(name:name,size:data.length,bytes:data));
+       }catch(e){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not read dropped PDF: $e')));
        }
-       final data=await controller.getFileData(event);
-       if(data.isEmpty)throw Exception('The dropped PDF is empty or could not be read.');
-       await _importShippingPdf(droppedFile:PlatformFile(name:name,size:data.length,bytes:data));
-      }catch(e){
-       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not read dropped PDF: $e')));
-      }
-     })),
+      },
+      onError:(error){if(mounted&&error!=null)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Drop area error: $error')));},
+     )),
      const IgnorePointer(child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
       Icon(Icons.cloud_upload_outlined,size:28,color:Color(0xFF9B7417)),
       SizedBox(height:5),Text('Drag & Drop Shipping Label PDF Here',style:TextStyle(fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
