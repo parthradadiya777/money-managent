@@ -166,31 +166,93 @@ def _send_activity_email(db: Session, event: ActivityEvent):
     else:
         table_rows.append('<tr><td colspan="3" style="padding:12px">No field-level differences were detected.</td></tr>')
 
+    action_color = {"create": "#16845b", "update": "#3157c8", "delete": "#c24141"}.get(event.action, "#475569")
+    action_label = {"create": "CREATED", "update": "UPDATED", "delete": "DELETED"}.get(event.action, "ACTIVITY")
+    safe_module = html.escape(str(event.module))
+    safe_record_id = html.escape(str(event.record_id))
+    safe_business = html.escape(str(business_name))
+    safe_actor = html.escape(str(event.actor_email))
+    safe_stamp = html.escape(str(stamp))
     html_body = f"""
-    <div style="margin:0;padding:28px;background:#f5f6fa;font-family:Arial,Helvetica,sans-serif;color:#202534">
-      <div style="max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #e7e9ef;border-radius:12px;overflow:hidden">
-        <div style="padding:22px 28px;background:#171d2b;color:#ffffff">
-          <div style="font-size:12px;letter-spacing:1.5px;color:#e6bd55;font-weight:bold">DIGITECHIFIED</div>
-          <div style="font-size:22px;font-weight:700;margin-top:8px">{html.escape(action_title)} — {html.escape(str(event.module))}</div>
-          <div style="font-size:13px;color:#cbd1dc;margin-top:6px">Business Manager activity notification</div>
-        </div>
-        <div style="padding:26px 28px">
-          <p style="margin:0 0 18px;font-size:15px">{html.escape(action_title)} in your Business Manager.</p>
-          <table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">
-            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083;width:145px">Module</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4;font-weight:600">{html.escape(str(event.module))}</td></tr>
-            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Record ID</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(event.record_id))}</td></tr>
-            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Business</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(business_name))}</td></tr>
-            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Changed by</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(event.actor_email))}</td></tr>
-            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Date &amp; time (UTC)</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(stamp))}</td></tr>
-          </table>
-          <h3 style="font-size:16px;margin:26px 0 10px">What Changed</h3>
-          <table role="presentation" style="width:100%;border-collapse:collapse;font-size:13px">
-            <tr style="background:#f0f2f7"><th align="left" style="padding:10px 12px">Field</th><th align="left" style="padding:10px 12px">Previous value</th><th align="left" style="padding:10px 12px">New value</th></tr>
-            {''.join(table_rows)}
-          </table>
-        </div>
-        <div style="padding:15px 28px;background:#fafbfc;border-top:1px solid #edf0f4;color:#8a91a0;font-size:11px">Automated notification from Digitechified Business Manager.</div>
-      </div>
+    <div style="margin:0;padding:32px 12px;background:#f3f5f9;font-family:Arial,Helvetica,sans-serif;color:#172033">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:680px;margin:0 auto;border-collapse:separate">
+        <tr>
+          <td style="padding:0 0 18px">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="font-size:13px;letter-spacing:2px;font-weight:800;color:#18243b">DIGITECHIFIED<span style="color:#d5a63b">.</span></td>
+                <td align="right" style="font-size:11px;color:#7b8495">BUSINESS MANAGER</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#ffffff;border:1px solid #e5e9f1;border-radius:16px;overflow:hidden">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="padding:30px 32px 26px;background:#17243b">
+                  <div style="display:inline-block;padding:6px 10px;border-radius:20px;background:{action_color};color:#ffffff;font-size:10px;font-weight:700;letter-spacing:1px">{action_label}</div>
+                  <div style="margin-top:15px;font-size:25px;line-height:32px;font-weight:700;color:#ffffff">{html.escape(action_title)}</div>
+                  <div style="margin-top:7px;font-size:14px;color:#c7d0df">A record in your workspace has been {event.action if event.action in ("created", "updated", "deleted") else action_label.lower()}.</div>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:28px 32px 8px">
+                  <div style="font-size:12px;font-weight:700;letter-spacing:1px;color:#8791a3;text-transform:uppercase">Activity overview</div>
+                  <div style="margin-top:8px;font-size:19px;font-weight:700;color:#172033">{safe_module}</div>
+                  <div style="margin-top:5px;font-size:13px;color:#7b8495">Here are the details of this activity.</div>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:14px 32px 8px">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e8ecf2;border-radius:10px;border-collapse:separate">
+                    <tr>
+                      <td width="50%" style="padding:15px 16px;border-bottom:1px solid #e8ecf2;border-right:1px solid #e8ecf2">
+                        <div style="font-size:11px;color:#8992a2">BUSINESS</div><div style="margin-top:5px;font-size:14px;font-weight:700;color:#202b40">{safe_business}</div>
+                      </td>
+                      <td width="50%" style="padding:15px 16px;border-bottom:1px solid #e8ecf2">
+                        <div style="font-size:11px;color:#8992a2">RECORD ID</div><div style="margin-top:5px;font-size:13px;font-weight:700;color:#202b40;word-break:break-word">{safe_record_id}</div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td width="50%" style="padding:15px 16px;border-right:1px solid #e8ecf2">
+                        <div style="font-size:11px;color:#8992a2">CHANGED BY</div><div style="margin-top:5px;font-size:13px;font-weight:600;color:#202b40;word-break:break-word">{safe_actor}</div>
+                      </td>
+                      <td width="50%" style="padding:15px 16px">
+                        <div style="font-size:11px;color:#8992a2">DATE &amp; TIME (UTC)</div><div style="margin-top:5px;font-size:13px;font-weight:600;color:#202b40">{safe_stamp}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:24px 32px 10px">
+                  <div style="font-size:16px;font-weight:700;color:#172033">Change details</div>
+                  <div style="margin-top:5px;font-size:12px;color:#8992a2">A clear breakdown of the fields affected by this activity.</div>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:8px 32px 30px">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e8ecf2;border-collapse:collapse;font-size:12px">
+                    <tr style="background:#f4f6fa">
+                      <th align="left" style="padding:12px 10px;color:#667085;border-bottom:1px solid #e8ecf2">FIELD</th>
+                      <th align="left" style="padding:12px 10px;color:#667085;border-bottom:1px solid #e8ecf2">PREVIOUS VALUE</th>
+                      <th align="left" style="padding:12px 10px;color:#667085;border-bottom:1px solid #e8ecf2">NEW VALUE</th>
+                    </tr>
+                    {''.join(table_rows)}
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 12px 0;text-align:center;font-size:11px;line-height:18px;color:#929aaa">
+            This is an automated activity alert from <strong style="color:#657086">Digitechified Business Manager</strong>.<br/>
+            Please do not reply to this email.
+          </td>
+        </tr>
+      </table>
     </div>
     """
     subject = f"[Digitechified] {action_title}: {event.module} - {event.record_id}"
