@@ -59,40 +59,108 @@ def _send_activity_email(db: Session, event: ActivityEvent):
         return False
     tenant = db.get(Tenant, event.tenant_id)
     stamp = event.created_at.isoformat() if event.created_at else datetime.now(timezone.utc).isoformat()
-    details = json.dumps(event.after_data, ensure_ascii=False, indent=2, default=str)
-    subject = f"[Digitechified] New {event.module} entry - {event.record_id}"
+    action_labels = {"create": "New Entry", "update": "Entry Updated", "delete": "Entry Deleted"}
+    action_title = action_labels.get(event.action, "Entry Activity")
     business_name = tenant.name if tenant else str(event.tenant_id)
-    body = (
-        "New entry created in Digitechified Business Manager\\n\\n"
-        f"Module: {event.module}\\n"
-        f"Record ID: {event.record_id}\\n"
-        f"Business: {business_name}\\n"
-        f"Created by: {event.actor_email}\\n"
-        f"Date/time (UTC): {stamp}\\n\\n"
-        f"Entry details:\\n{details}"
-    )
-    html_details = html.escape(details)
+
+    def flatten_values(value, prefix=""):
+        flattened = {}
+        if isinstance(value, dict):
+            for key, child in value.items():
+                path = f"{prefix}.{key}" if prefix else str(key)
+                flattened.update(flatten_values(child, path))
+        elif isinstance(value, list):
+            flattened[prefix] = json.dumps(value, ensure_ascii=False, default=str)
+        else:
+            flattened[prefix or "Value"] = value
+        return flattened
+
+    before_values = flatten_values(event.before_data or {})
+    after_values = flatten_values(event.after_data or {})
+    change_rows = []
+    if event.action == "create":
+        change_rows = [(key, None, value) for key, value in after_values.items()]
+    elif event.action == "update":
+        for key in sorted(set(before_values) | set(after_values)):
+            old_value, new_value = before_values.get(key), after_values.get(key)
+            if old_value != new_value:
+                change_rows.append((key, old_value, new_value))
+    elif event.action == "delete":
+        change_rows = [(key, value, None) for key, value in before_values.items()]
+
+    def display_value(value):
+        if value is None or value == "":
+            return "—"
+        if isinstance(value, (dict, list)):
+            return json.dumps(value, ensure_ascii=False, default=str)
+        return str(value)
+
+    text_lines = [
+        f"{action_title}: {event.module}",
+        "",
+        f"Module: {event.module}",
+        f"Record ID: {event.record_id}",
+        f"Business: {business_name}",
+        f"Changed by: {event.actor_email}",
+        f"Date/time (UTC): {stamp}",
+        "",
+        "What changed:",
+    ]
+    if change_rows:
+        for key, old_value, new_value in change_rows:
+            if event.action == "create":
+                text_lines.append(f"+ {key}: {display_value(new_value)}")
+            elif event.action == "delete":
+                text_lines.append(f"- {key}: {display_value(old_value)}")
+            else:
+                text_lines.append(f"{key}: {display_value(old_value)}  ->  {display_value(new_value)}")
+    else:
+        text_lines.append("No field-level differences were detected.")
+    body = "\\n".join(text_lines)
+
+    table_rows = []
+    if change_rows:
+        for key, old_value, new_value in change_rows:
+            if event.action == "create":
+                cells = ("", display_value(new_value))
+            elif event.action == "delete":
+                cells = (display_value(old_value), "")
+            else:
+                cells = (display_value(old_value), display_value(new_value))
+            table_rows.append(
+                "<tr>"
+                f'<td style="padding:10px 12px;border-bottom:1px solid #edf0f4;font-weight:600">{html.escape(str(key))}</td>'
+                f'<td style="padding:10px 12px;border-bottom:1px solid #edf0f4;color:#9b3c3c">{html.escape(cells[0]) or "—"}</td>'
+                f'<td style="padding:10px 12px;border-bottom:1px solid #edf0f4;color:#237a50">{html.escape(cells[1]) or "—"}</td>'
+                "</tr>"
+            )
+    else:
+        table_rows.append('<tr><td colspan="3" style="padding:12px">No field-level differences were detected.</td></tr>')
+
     html_body = f"""
     <div style="margin:0;padding:28px;background:#f5f6fa;font-family:Arial,Helvetica,sans-serif;color:#202534">
-      <div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e7e9ef;border-radius:12px;overflow:hidden">
+      <div style="max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #e7e9ef;border-radius:12px;overflow:hidden">
         <div style="padding:22px 28px;background:#171d2b;color:#ffffff">
           <div style="font-size:12px;letter-spacing:1.5px;color:#e6bd55;font-weight:bold">DIGITECHIFIED</div>
-          <div style="font-size:22px;font-weight:700;margin-top:8px">New {html.escape(str(event.module))} Entry</div>
-          <div style="font-size:13px;color:#cbd1dc;margin-top:6px">Business Manager notification</div>
+          <div style="font-size:22px;font-weight:700;margin-top:8px">{html.escape(action_title)} — {html.escape(str(event.module))}</div>
+          <div style="font-size:13px;color:#cbd1dc;margin-top:6px">Business Manager activity notification</div>
         </div>
         <div style="padding:26px 28px">
-          <p style="margin:0 0 18px;font-size:15px">A new entry has been added successfully.</p>
+          <p style="margin:0 0 18px;font-size:15px">{html.escape(action_title)} in your Business Manager.</p>
           <table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">
             <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083;width:145px">Module</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4;font-weight:600">{html.escape(str(event.module))}</td></tr>
             <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Record ID</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(event.record_id))}</td></tr>
             <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Business</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(business_name))}</td></tr>
-            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Created by</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(event.actor_email))}</td></tr>
+            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Changed by</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(event.actor_email))}</td></tr>
             <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Date &amp; time (UTC)</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(stamp))}</td></tr>
           </table>
-          <h3 style="font-size:16px;margin:26px 0 10px">Entry Details</h3>
-          <pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f8fb;border:1px solid #edf0f4;border-radius:8px;padding:16px;font-family:Consolas,monospace;font-size:12px;line-height:1.6;color:#303747">{html_details}</pre>
+          <h3 style="font-size:16px;margin:26px 0 10px">What Changed</h3>
+          <table role="presentation" style="width:100%;border-collapse:collapse;font-size:13px">
+            <tr style="background:#f0f2f7"><th align="left" style="padding:10px 12px">Field</th><th align="left" style="padding:10px 12px">Previous value</th><th align="left" style="padding:10px 12px">New value</th></tr>
+            {''.join(table_rows)}
+          </table>
         </div>
-        <div style="padding:15px 28px;background:#fafbfc;border-top:1px solid #edf0f4;color:#8a91a0;font-size:11px">This is an automated notification from Digitechified Business Manager.</div>
+        <div style="padding:15px 28px;background:#fafbfc;border-top:1px solid #edf0f4;color:#8a91a0;font-size:11px">Automated notification from Digitechified Business Manager.</div>
       </div>
     </div>
     """
