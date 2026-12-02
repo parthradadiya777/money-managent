@@ -44,6 +44,17 @@ def _write_admin_log(db: Session, admin_id: UUID, tenant_id: UUID, action: str, 
     db.add(AdminAccessLog(admin_user_id=admin_id, tenant_id=tenant_id, action=action, details=details[:2000]))
 
 
+
+def _activity_email_allowed(user: Principal, action: str, record_id: str) -> bool:
+    allowed = user.role != "super_admin"
+    print(
+        "Activity email decision: "
+        f"actor={user.email}; role={user.role}; impersonating={user.impersonating}; "
+        f"action={action}; record_id={record_id}; send_allowed={allowed}"
+    )
+    return allowed
+
+
 def _send_activity_email(db: Session, event: ActivityEvent):
     if not settings.brevo_api_key or not settings.brevo_from_email:
         print("Activity email skipped: Brevo API configuration is missing")
@@ -503,7 +514,7 @@ def upsert_record(data: RecordIn, user: Principal = Depends(current_user), db: S
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action=action, module=data.module, record_id=data.record_id))
     event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=data.module, record_id=data.record_id, action=action, before_data=before_data, after_data=data.payload)
     db.add(event); db.commit(); db.refresh(event)
-    sent = _send_activity_email(db, event) if user.role != "super_admin" else False
+    sent = _send_activity_email(db, event) if _activity_email_allowed(user, action, data.record_id) else False
     return {"ok": True, "record_id": data.record_id, "activity_logged": True, "email_sent": sent}
 
 @app.put("/api/records/batch")
@@ -522,7 +533,7 @@ def batch_upsert(data: RecordBatchIn, user: Principal = Depends(current_user), d
     sent = 0
     for event in events:
         db.refresh(event)
-        if user.role != "super_admin" and _send_activity_email(db, event): sent += 1
+        if _activity_email_allowed(user, event.action, event.record_id) and _send_activity_email(db, event): sent += 1
     return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": sent}
 @app.post("/api/orders/parse-label-pdf")
 async def parse_label_pdf(
@@ -616,5 +627,5 @@ def remove_record(record_id: str, user: Principal = Depends(current_user), db: S
     db.delete(item)
     db.commit()
     db.refresh(event)
-    sent = _send_activity_email(db, event) if user.role != "super_admin" else False
+    sent = _send_activity_email(db, event) if _activity_email_allowed(user, "delete", record_id) else False
     return {"ok": True, "activity_logged": True, "email_sent": sent}
