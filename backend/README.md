@@ -21,6 +21,10 @@ Set these environment variables on the API service before deployment:
 
 On startup, the API creates the Super Admin if that login does not already exist. If the email already belongs to a non-admin account, it is deliberately not promoted; use a separate admin login ID. Passwords are stored as password hashes, never in readable form.
 
+## Activity email notifications
+
+For record creates and updates, the API stores an immutable before/after activity snapshot and attempts to email the active user who made the change plus every registered `super_admin`. Deletes do not trigger these notifications. The activity snapshot remains stored even if SMTP delivery is not configured or fails. Configure these Render API environment variables using provider-issued SMTP credentials: `SMTP_HOST`, `SMTP_PORT` (587 for STARTTLS), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, and optionally `SMTP_USE_SSL` (`true` for implicit TLS, otherwise STARTTLS). Never commit real SMTP credentials. The activity email currently contains structured before/after record details; automatic UI screenshot capture/attachment is not yet implemented.
+
 ## Key endpoints
 
 - `POST /api/auth/login`
@@ -32,6 +36,7 @@ On startup, the API creates the Super Admin if that login does not already exist
 - `POST /api/admin/partners/{tenant_id}/reset-password`
 - `POST /api/admin/partners/{tenant_id}/access`
 - `GET /api/admin/audit-logs`
+- `GET /api/admin/activity` — Super Admin-only create/update snapshots with before/after values
 - `GET /api/records` — tenant-scoped, paginated
 - `PUT /api/records`
 - `PUT /api/records/batch`
