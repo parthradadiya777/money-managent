@@ -616,6 +616,8 @@ class _BusinessHomeState extends State<BusinessHome> {
  final Box box=Hive.box(activeHiveBoxName);
  final TextEditingController _dailySearchController=TextEditingController();
  int _dailyPage=0;
+ String? _dailyPlatformFilter;
+ String? _dailyDateFilter;
  static const int _dailyPageSize=100;
  bool _pdfImporting=false;
  DropzoneViewController? _dropController;
@@ -1439,9 +1441,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   final allData=_periodRows(module),cols=fields[module]??[];
   final isDaily=module=='Daily Orders';
   final query=isDaily?_dailySearchController.text.trim().toLowerCase():'';
-  final filtered=isDaily&&query.isNotEmpty
-    ? allData.where((row)=>row.values.any((v)=>'$v'.toLowerCase().contains(query))).toList()
-    : allData;
+  final filtered=isDaily ? allData.where((row){ final mq=query.isEmpty||row.values.any((v)=>'$v'.toLowerCase().contains(query)); final mp=_dailyPlatformFilter==null||'${row['Platform']??''}'.toLowerCase()==_dailyPlatformFilter!.toLowerCase(); final md=_dailyDateFilter==null||'${row['Date']??''}'.trim()==_dailyDateFilter; return mq&&mp&&md; }).toList() : allData;
   final pageCount=(filtered.length/_dailyPageSize).ceil();
   if(isDaily&&pageCount>0&&_dailyPage>=pageCount)_dailyPage=pageCount-1;
   if(isDaily&&_dailyPage<0)_dailyPage=0;
@@ -1501,6 +1501,7 @@ class _BusinessHomeState extends State<BusinessHome> {
     ])
    ),
    if(isDaily)_dailyOrderSummary(allData),
+   if(isDaily&&(_dailyPlatformFilter!=null||_dailyDateFilter!=null))Padding(padding:const EdgeInsets.only(top:8),child:Wrap(spacing:8,children:[if(_dailyPlatformFilter!=null)Chip(label:Text('Platform: $_dailyPlatformFilter'),onDeleted:()=>setState(()=>_dailyPlatformFilter=null)),if(_dailyDateFilter!=null)Chip(label:Text('Date: $_dailyDateFilter'),onDeleted:()=>setState(()=>_dailyDateFilter=null)),TextButton(onPressed:()=>setState(()=>{_dailyPlatformFilter=null,_dailyDateFilter=null}),child:const Text('Clear filters'))])),
    if(isDaily)...[
     const SizedBox(height:14),
     TextField(controller:_dailySearchController, onChanged:(_){setState(()=>_dailyPage=0);},
@@ -1574,69 +1575,19 @@ class _BusinessHomeState extends State<BusinessHome> {
  }
 
  Widget _dailyOrderSummary(List<Map> data) {
-  final byPlatform=<String,num>{};
-  final byBrand=<String,num>{};
-  final byDay=<String,Map<String,num>>{};
-  final labels=<String>{};
-  for(final row in data) {
-   final platform=(row['Platform']??'Unknown').toString().trim();
-   final brand=(row['Brand']??'Unassigned').toString().trim();
-   final date=(row['Date']??'Not detected').toString().trim();
-   final labelId=(row['Label ID']??'').toString().trim();
-   if(labelId.isNotEmpty) labels.add(labelId);
-   final qty=num.tryParse((row['Orders Qty']??1).toString())??1;
-   byPlatform[platform]=(byPlatform[platform]??0)+qty;
-   byBrand[brand]=(byBrand[brand]??0)+qty;
-   final day=byDay.putIfAbsent(date,()=>{});
-   day[platform]=(day[platform]??0)+qty;
-  }
-  Widget group(String title,Map<String,num> values) => Card(
-   color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:const BorderSide(color:Color(0xFFE8E3D8))),
-   child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Text(title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:14,color:Color(0xFF171717))),
-    const SizedBox(height:10),
-    if(values.isEmpty) const Text('No data yet',style:TextStyle(color:Colors.black54)),
-    ...values.entries.map((e)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
-      Expanded(child:Text(e.key,style:const TextStyle(color:Color(0xFF4B4B4B)))),
-      Text(e.value.toStringAsFixed(0),style:const TextStyle(fontWeight:FontWeight.bold,color:Color(0xFF111111)))
-    ]))),
-   ])));
-  final sortedDays=byDay.keys.toList()..sort((a,b)=>b.compareTo(a));
+  final byPlatform=<String,num>{}; final byDay=<String,Map<String,Map<String,num>>>{}; final labels=<String>{};
+  for(final row in data){final platform='${row['Platform']??'Unknown'}'.trim();final brand='${row['Brand']??'Unassigned'}'.trim().isEmpty?'Unassigned':'${row['Brand']??'Unassigned'}'.trim();final date='${row['Date']??'Not detected'}'.trim();final labelId='${row['Label ID']??''}'.trim();if(labelId.isNotEmpty)labels.add(labelId);final qty=num.tryParse('${row['Orders Qty']??1}')??1;byPlatform[platform]=(byPlatform[platform]??0)+qty;final brands=byDay.putIfAbsent(date,()=>{}).putIfAbsent(platform,()=>{});brands[brand]=(brands[brand]??0)+qty;}
+  final sortedDays=byDay.keys.toList()..sort((a,b)=>b.compareTo(a));final brandTotals=<String,num>{};for(final row in data){final b='${row['Brand']??'Unassigned'}'.trim();final q=num.tryParse('${row['Orders Qty']??1}')??1;brandTotals[b]=(brandTotals[b]??0)+q;}
   return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-   LayoutBuilder(builder:(context,constraints){
-    final metrics=Wrap(spacing:10,runSpacing:10,children:[
-     _metric('Shipping Labels',labels.length,Icons.local_shipping, const Color(0xFFD6A52A),false),
-     _metric('SKU Lines',data.length,Icons.inventory_2, const Color(0xFF333333),false),
-    ]);
-    return metrics;
-   }),
+   Wrap(spacing:10,runSpacing:10,children:[_metric('Shipping Labels',labels.length,Icons.local_shipping,const Color(0xFFD6A52A),false),_metric('SKU Lines',data.length,Icons.inventory_2,const Color(0xFF333333),false)]),
    const SizedBox(height:10),
-   LayoutBuilder(builder:(context,constraints){
-    final platformCard=group('Platform-wise order quantity',byPlatform);
-    final brandCard=group('Brand-wise order quantity',byBrand);
-    if(constraints.maxWidth<680)return Column(children:[platformCard,const SizedBox(height:10),brandCard]);
-    return Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:platformCard),const SizedBox(width:10),Expanded(child:brandCard)]);
-   }),
+   LayoutBuilder(builder:(context,c){final p=Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Platform-wise order quantity • tap to filter',style:TextStyle(fontWeight:FontWeight.bold)),...byPlatform.entries.map((e)=>ListTile(dense:true,title:Text(e.key),trailing:Text(e.value.toStringAsFixed(0)),onTap:()=>setState(()=>_dailyPlatformFilter=_dailyPlatformFilter==e.key?null:e.key)))])));final b=Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Brand-wise order quantity',style:TextStyle(fontWeight:FontWeight.bold)),...brandTotals.entries.map((e)=>ListTile(dense:true,title:Text(e.key),trailing:Text(e.value.toStringAsFixed(0))))])));return c.maxWidth<680?Column(children:[p,const SizedBox(height:10),b]):Row(children:[Expanded(child:p),const SizedBox(width:10),Expanded(child:b)]);}),
    const SizedBox(height:14),
-   Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:const Color(0xFF111111),borderRadius:BorderRadius.circular(16)),
-    child:Row(children:[const Icon(Icons.calendar_month_rounded,color:Color(0xFFFFC84D)),const SizedBox(width:10),const Expanded(child:Text('Day-wise order summary',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:16))),Text('${sortedDays.length} days',style:const TextStyle(color:Color(0xFFFFC84D),fontWeight:FontWeight.bold))])),
-   const SizedBox(height:8),
-   if(sortedDays.isEmpty) const Text('No daily orders yet',style:TextStyle(color:Colors.black54)),
-   ...sortedDays.map((day){
-    final totals=byDay[day]!;
-    final total=totals.values.fold<num>(0,(a,b)=>a+b);
-    return Card(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:const BorderSide(color:Color(0xFFE8E3D8))),
-     child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Row(children:[Expanded(child:Text(day,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15))),Text('${total.toStringAsFixed(0)} orders',style:const TextStyle(fontWeight:FontWeight.bold,color:Color(0xFF9B7417)))]),
-      const Divider(height:16),
-      Wrap(spacing:8,runSpacing:8,children:totals.entries.map((e)=>Container(padding:const EdgeInsets.symmetric(horizontal:11,vertical:7),decoration:BoxDecoration(color:const Color(0xFFF7F3E8),borderRadius:BorderRadius.circular(9)),child:Text('${e.key}: ${e.value.toStringAsFixed(0)}',style:const TextStyle(fontWeight:FontWeight.w600,fontSize:12)))).toList())
-     ])));
-   }),
-   const SizedBox(height:10),
-   const Text('Only shipping labels are counted. Myntra tax invoices are used only to enrich order details. Multiple SKUs on one label are recorded as separate SKU lines.',style:TextStyle(color:Colors.black54,fontSize:12)),
+   Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF111111),borderRadius:BorderRadius.circular(14)),child:Row(children:[const Icon(Icons.calendar_month,color:Color(0xFFFFC84D)),const SizedBox(width:8),const Expanded(child:Text('Day-wise order summary • tap date',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),Text('${sortedDays.length} days',style:const TextStyle(color:Color(0xFFFFC84D)))])),
+   ...sortedDays.map((day){final platforms=byDay[day]!;final total=platforms.values.fold<num>(0,(a,b)=>a+b.values.fold<num>(0,(x,y)=>x+y));final selected=_dailyDateFilter==day;return Card(color:Colors.white,child:Column(children:[ListTile(onTap:()=>setState(()=>_dailyDateFilter=selected?null:day),leading:const Icon(Icons.calendar_today,color:Color(0xFF9B7417)),title:Text(day,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:const Text('Tap to filter this date'),trailing:Text('${total.toStringAsFixed(0)} orders')),if(selected||_dailyDateFilter==null) ...platforms.entries.map((pe){final qty=pe.value.values.fold<num>(0,(a,b)=>a+b);return ExpansionTile(dense:true,title:Text(pe.key),trailing:Text('${qty.toStringAsFixed(0)} orders'),children:pe.value.entries.map((be)=>ListTile(dense:true,title:Text(be.key),trailing:Text(be.value.toStringAsFixed(0)))).toList());})]));}),
+   const SizedBox(height:8),const Text('Brand quantity is shown under each date and marketplace. Tap a date or platform to filter the order list.',style:TextStyle(color:Colors.black54,fontSize:12))
   ]);
  }
-
  Future<void> _importShippingPdf({PlatformFile? droppedFile}) async {
   if(_pdfImporting)return;
   String platform='Myntra';
