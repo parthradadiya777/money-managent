@@ -1,13 +1,17 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
-from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile, File, Form
+import json
+import html
+import urllib.request
+import urllib.error
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from .config import settings
-from .database import Base, engine, get_db
-from .models import Tenant, User, Partner, BusinessRecord, AuditLog, AdminAccessLog, UserSecurity, PartnerBackupDelivery
+from .database import Base, engine, get_db, SessionLocal
+from .models import Tenant, User, Partner, BusinessRecord, AuditLog, AdminAccessLog, UserSecurity, PartnerBackupDelivery, ActivityEvent
 from .partner_backup import start_backup_scheduler, stop_backup_scheduler
 from .schemas import RegisterIn, LoginIn, PartnerCreateIn, PartnerUpdateIn, PasswordResetIn, PasswordChangeIn, RecordIn, RecordBatchIn
 from .security import hash_password, verify_password, create_access_token, decode_access_token
@@ -39,6 +43,255 @@ def _partner_for_tenant(db: Session, tenant_id: UUID):
 
 def _write_admin_log(db: Session, admin_id: UUID, tenant_id: UUID, action: str, details: str = ""):
     db.add(AdminAccessLog(admin_user_id=admin_id, tenant_id=tenant_id, action=action, details=details[:2000]))
+
+
+def _activity_email_allowed(user: Principal, action: str, record_id: str) -> bool:
+    allowed = user.role != "super_admin"
+    print(
+        "Activity email decision: "
+        f"actor={user.email}; role={user.role}; impersonating={user.impersonating}; "
+        f"action={action}; record_id={record_id}; send_allowed={allowed}"
+    )
+    return allowed
+
+
+
+def _send_activity_emails_background(event_ids: list[str]):
+    """Send committed activity notifications after the API response, using a fresh DB session."""
+    db = SessionLocal()
+    try:
+        for event_id in event_ids:
+            try:
+                event = db.get(ActivityEvent, UUID(event_id))
+                if event is None:
+                    print(f"Background activity email skipped: event not found; event_id={event_id}")
+                    continue
+                _send_activity_email(db, event)
+            except Exception as exc:
+                print(f"Background activity email failed: event_id={event_id}; error={exc}")
+    finally:
+        db.close()
+
+
+def _send_activity_email(db: Session, event: ActivityEvent):
+    if not settings.brevo_api_key or not settings.brevo_from_email:
+        print("Activity email skipped: Brevo API configuration is missing")
+        return False
+    recipients = {event.actor_email.strip().lower()}
+    recipients.update(
+        x.strip().lower()
+        for x in db.scalars(select(User.email).where(User.role == "super_admin")).all()
+        if x and x.strip()
+    )
+    recipients.discard("")
+    if not recipients:
+        return False
+    tenant = db.get(Tenant, event.tenant_id)
+    stamp = event.created_at.isoformat() if event.created_at else datetime.now(timezone.utc).isoformat()
+    action_labels = {"create": "New Entry", "update": "Entry Updated", "delete": "Entry Deleted"}
+    action_title = action_labels.get(event.action, "Entry Activity")
+    business_name = tenant.name if tenant else str(event.tenant_id)
+
+    def flatten_values(value, prefix=""):
+        flattened = {}
+        if isinstance(value, dict):
+            for key, child in value.items():
+                path = f"{prefix}.{key}" if prefix else str(key)
+                flattened.update(flatten_values(child, path))
+        elif isinstance(value, list):
+            flattened[prefix] = json.dumps(value, ensure_ascii=False, default=str)
+        else:
+            flattened[prefix or "Value"] = value
+        return flattened
+
+    before_values = flatten_values(event.before_data or {})
+    after_values = flatten_values(event.after_data or {})
+    change_rows = []
+    if event.action == "create":
+        change_rows = [(key, None, value) for key, value in after_values.items()]
+    elif event.action == "update":
+        for key in sorted(set(before_values) | set(after_values)):
+            old_value, new_value = before_values.get(key), after_values.get(key)
+            if old_value != new_value:
+                change_rows.append((key, old_value, new_value))
+    elif event.action == "delete":
+        change_rows = [(key, value, None) for key, value in before_values.items()]
+
+    def display_value(value):
+        if value is None or value == "":
+            return "—"
+        if isinstance(value, (dict, list)):
+            return json.dumps(value, ensure_ascii=False, default=str)
+        return str(value)
+
+    text_lines = [
+        f"{action_title}: {event.module}",
+        "",
+        f"Module: {event.module}",
+        f"Record ID: {event.record_id}",
+        f"Business: {business_name}",
+        f"Changed by: {event.actor_email}",
+        f"Date/time (UTC): {stamp}",
+        "",
+        "What changed:",
+    ]
+    if change_rows:
+        for key, old_value, new_value in change_rows:
+            if event.action == "create":
+                text_lines.append(f"+ {key}: {display_value(new_value)}")
+            elif event.action == "delete":
+                text_lines.append(f"- {key}: {display_value(old_value)}")
+            else:
+                text_lines.append(f"{key}: {display_value(old_value)}  ->  {display_value(new_value)}")
+    else:
+        text_lines.append("No field-level differences were detected.")
+    body = "\n".join(text_lines)
+
+    table_rows = []
+    if change_rows:
+        for key, old_value, new_value in change_rows:
+            if event.action == "create":
+                cells = ("", display_value(new_value))
+            elif event.action == "delete":
+                cells = (display_value(old_value), "")
+            else:
+                cells = (display_value(old_value), display_value(new_value))
+            table_rows.append(
+                "<tr>"
+                f'<td style="padding:10px 12px;border-bottom:1px solid #edf0f4;font-weight:600">{html.escape(str(key))}</td>'
+                f'<td style="padding:10px 12px;border-bottom:1px solid #edf0f4;color:#9b3c3c">{html.escape(cells[0]) or "—"}</td>'
+                f'<td style="padding:10px 12px;border-bottom:1px solid #edf0f4;color:#237a50">{html.escape(cells[1]) or "—"}</td>'
+                "</tr>"
+            )
+    else:
+        table_rows.append('<tr><td colspan="3" style="padding:12px">No field-level differences were detected.</td></tr>')
+
+    action_color = {"create": "#16845b", "update": "#3157c8", "delete": "#c24141"}.get(event.action, "#475569")
+    action_label = {"create": "CREATED", "update": "UPDATED", "delete": "DELETED"}.get(event.action, "ACTIVITY")
+    safe_module = html.escape(str(event.module))
+    safe_record_id = html.escape(str(event.record_id))
+    safe_business = html.escape(str(business_name))
+    safe_actor = html.escape(str(event.actor_email))
+    safe_stamp = html.escape(str(stamp))
+    html_body = f"""
+    <div style="margin:0;padding:32px 12px;background:#f3f5f9;font-family:Arial,Helvetica,sans-serif;color:#172033">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:680px;margin:0 auto;border-collapse:separate">
+        <tr>
+          <td style="padding:0 0 18px">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="font-size:13px;letter-spacing:2px;font-weight:800;color:#18243b">DIGITECHIFIED<span style="color:#d5a63b">.</span></td>
+                <td align="right" style="font-size:11px;color:#7b8495">BUSINESS MANAGER</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#ffffff;border:1px solid #e5e9f1;border-radius:16px;overflow:hidden">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="padding:30px 32px 26px;background:#17243b">
+                  <div style="display:inline-block;padding:6px 10px;border-radius:20px;background:{action_color};color:#ffffff;font-size:10px;font-weight:700;letter-spacing:1px">{action_label}</div>
+                  <div style="margin-top:15px;font-size:25px;line-height:32px;font-weight:700;color:#ffffff">{html.escape(action_title)}</div>
+                  <div style="margin-top:7px;font-size:14px;color:#c7d0df">A record in your workspace has been {event.action if event.action in ("created", "updated", "deleted") else action_label.lower()}.</div>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:28px 32px 8px">
+                  <div style="font-size:12px;font-weight:700;letter-spacing:1px;color:#8791a3;text-transform:uppercase">Activity overview</div>
+                  <div style="margin-top:8px;font-size:19px;font-weight:700;color:#172033">{safe_module}</div>
+                  <div style="margin-top:5px;font-size:13px;color:#7b8495">Here are the details of this activity.</div>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:14px 32px 8px">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e8ecf2;border-radius:10px;border-collapse:separate">
+                    <tr>
+                      <td width="50%" style="padding:15px 16px;border-bottom:1px solid #e8ecf2;border-right:1px solid #e8ecf2">
+                        <div style="font-size:11px;color:#8992a2">BUSINESS</div><div style="margin-top:5px;font-size:14px;font-weight:700;color:#202b40">{safe_business}</div>
+                      </td>
+                      <td width="50%" style="padding:15px 16px;border-bottom:1px solid #e8ecf2">
+                        <div style="font-size:11px;color:#8992a2">RECORD ID</div><div style="margin-top:5px;font-size:13px;font-weight:700;color:#202b40;word-break:break-word">{safe_record_id}</div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td width="50%" style="padding:15px 16px;border-right:1px solid #e8ecf2">
+                        <div style="font-size:11px;color:#8992a2">CHANGED BY</div><div style="margin-top:5px;font-size:13px;font-weight:600;color:#202b40;word-break:break-word">{safe_actor}</div>
+                      </td>
+                      <td width="50%" style="padding:15px 16px">
+                        <div style="font-size:11px;color:#8992a2">DATE &amp; TIME (UTC)</div><div style="margin-top:5px;font-size:13px;font-weight:600;color:#202b40">{safe_stamp}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:24px 32px 10px">
+                  <div style="font-size:16px;font-weight:700;color:#172033">Change details</div>
+                  <div style="margin-top:5px;font-size:12px;color:#8992a2">A clear breakdown of the fields affected by this activity.</div>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:8px 32px 30px">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e8ecf2;border-collapse:collapse;font-size:12px">
+                    <tr style="background:#f4f6fa">
+                      <th align="left" style="padding:12px 10px;color:#667085;border-bottom:1px solid #e8ecf2">FIELD</th>
+                      <th align="left" style="padding:12px 10px;color:#667085;border-bottom:1px solid #e8ecf2">PREVIOUS VALUE</th>
+                      <th align="left" style="padding:12px 10px;color:#667085;border-bottom:1px solid #e8ecf2">NEW VALUE</th>
+                    </tr>
+                    {''.join(table_rows)}
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 12px 0;text-align:center;font-size:11px;line-height:18px;color:#929aaa">
+            This is an automated activity alert from <strong style="color:#657086">Digitechified Business Manager</strong>.<br/>
+            Please do not reply to this email.
+          </td>
+        </tr>
+      </table>
+    </div>
+    """
+    subject = f"[Digitechified] {action_title}: {event.module} - {event.record_id}"
+    payload = {
+        "sender": {
+            "name": settings.brevo_from_name or "Digitechified Business Manager",
+            "email": settings.brevo_from_email,
+        },
+        "to": [{"email": address} for address in sorted(recipients)],
+        "subject": subject,
+        "textContent": body,
+        "htmlContent": html_body,
+    }
+    request = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "accept": "application/json",
+            "api-key": settings.brevo_api_key,
+            "content-type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            response_body = response.read(2000).decode("utf-8", errors="replace")
+            accepted = 200 <= response.status < 300
+            if accepted:
+                print(f"Activity email accepted by Brevo: HTTP {response.status}; response={response_body}")
+            else:
+                print(f"Activity email not accepted by Brevo: HTTP {response.status}; response={response_body}")
+            return accepted
+    except urllib.error.HTTPError as exc:
+        error_body = exc.read(1000).decode("utf-8", errors="replace")
+        print(f"Activity email delivery failed: Brevo HTTP {exc.code}: {error_body}")
+        return False
+    except Exception as exc:
+        print("Activity email delivery failed: " + str(exc))
+        return False
 
 
 @app.on_event("startup")
@@ -405,36 +658,45 @@ def list_records(module: str | None = None, limit: int = 1000, offset: int = 0, 
     return {"records": [{"record_id": x.record_id, "module": x.module, "payload": x.payload, "updated_at": x.updated_at.isoformat()} for x in items], "limit": safe_limit, "offset": safe_offset}
 
 
+@app.get("/api/admin/activity")
+def list_activity(limit: int = 100, offset: int = 0, admin: Principal = Depends(require_admin), db: Session = Depends(get_db)):
+    safe_limit = max(1, min(limit, 500))
+    safe_offset = max(0, offset)
+    rows = db.scalars(select(ActivityEvent).order_by(ActivityEvent.created_at.desc()).offset(safe_offset).limit(safe_limit)).all()
+    return {"activities": [{"id": str(x.id), "tenant_id": str(x.tenant_id), "actor_email": x.actor_email, "module": x.module, "record_id": x.record_id, "action": x.action, "before": x.before_data, "after": x.after_data, "created_at": x.created_at.isoformat()} for x in rows]}
+
 @app.put("/api/records")
-def upsert_record(data: RecordIn, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+def upsert_record(data: RecordIn, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == data.record_id))
     action = "update" if item else "create"
-    if item:
-        item.module, item.payload = data.module, data.payload
+    before_data = dict(item.payload) if item else None
+    if item: item.module, item.payload = data.module, data.payload
     else:
         item = BusinessRecord(tenant_id=user.tenant_id, record_id=data.record_id, module=data.module, payload=data.payload)
         db.add(item)
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action=action, module=data.module, record_id=data.record_id))
-    db.commit()
-    return {"ok": True, "record_id": data.record_id}
-
+    event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=data.module, record_id=data.record_id, action=action, before_data=before_data, after_data=data.payload)
+    db.add(event); db.commit(); db.refresh(event)
+    queued = _activity_email_allowed(user, action, data.record_id)
+    if queued: background_tasks.add_task(_send_activity_emails_background, [str(event.id)])
+    return {"ok": True, "record_id": data.record_id, "activity_logged": True, "email_sent": False, "email_queued": queued}
 
 @app.put("/api/records/batch")
-def batch_upsert(data: RecordBatchIn, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
-    saved = 0
+def batch_upsert(data: RecordBatchIn, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    events = []
     for record in data.records:
         item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == record.record_id))
         action = "update" if item else "create"
-        if item:
-            item.module, item.payload = record.module, record.payload
-        else:
-            db.add(BusinessRecord(tenant_id=user.tenant_id, record_id=record.record_id, module=record.module, payload=record.payload))
+        before_data = dict(item.payload) if item else None
+        if item: item.module, item.payload = record.module, record.payload
+        else: db.add(BusinessRecord(tenant_id=user.tenant_id, record_id=record.record_id, module=record.module, payload=record.payload))
         db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action=action, module=record.module, record_id=record.record_id))
-        saved += 1
+        event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=record.module, record_id=record.record_id, action=action, before_data=before_data, after_data=record.payload)
+        db.add(event); events.append(event)
     db.commit()
-    return {"ok": True, "saved": saved}
-
-
+    queued_ids = [str(event.id) for event in events if _activity_email_allowed(user, event.action, event.record_id)]
+    if queued_ids: background_tasks.add_task(_send_activity_emails_background, queued_ids)
+    return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": 0, "emails_queued": len(queued_ids)}
 @app.post("/api/orders/parse-label-pdf")
 async def parse_label_pdf(
     file: UploadFile = File(...),
@@ -507,11 +769,26 @@ async def parse_label_pdf(
 
 
 @app.delete("/api/records/{record_id}")
-def remove_record(record_id: str, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+def remove_record(record_id: str, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == record_id))
     if not item:
         raise HTTPException(status_code=404, detail="Record not found")
+    deleted_payload = dict(item.payload or {})
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action="delete", module=item.module, record_id=item.record_id))
+    event = ActivityEvent(
+        tenant_id=user.tenant_id,
+        actor_user_id=user.id,
+        actor_email=user.email,
+        module=item.module,
+        record_id=item.record_id,
+        action="delete",
+        before_data=deleted_payload,
+        after_data=deleted_payload,
+    )
+    db.add(event)
     db.delete(item)
     db.commit()
-    return {"ok": True}
+    db.refresh(event)
+    queued = _activity_email_allowed(user, "delete", record_id)
+    if queued: background_tasks.add_task(_send_activity_emails_background, [str(event.id)])
+    return {"ok": True, "activity_logged": True, "email_sent": False, "email_queued": queued}

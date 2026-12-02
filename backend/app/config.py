@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     superadmin_email: str | None = None
     superadmin_password: str | None = None
     superadmin_force_password_reset: bool = False
+    brevo_api_key: str | None = None
+    brevo_from_email: str | None = None
+    brevo_from_name: str = "Digitechified Business Manager"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
