@@ -1,13 +1,17 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
+import json
+import smtplib
+import ssl
+from email.message import EmailMessage
 from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db
-from .models import Tenant, User, Partner, BusinessRecord, AuditLog, AdminAccessLog, UserSecurity
+from .models import Tenant, User, Partner, BusinessRecord, AuditLog, AdminAccessLog, UserSecurity, ActivityEvent
 from .schemas import RegisterIn, LoginIn, PartnerCreateIn, PartnerUpdateIn, PasswordResetIn, RecordIn, RecordBatchIn
 from .security import hash_password, verify_password, create_access_token, decode_access_token
 
@@ -38,6 +42,35 @@ def _partner_for_tenant(db: Session, tenant_id: UUID):
 
 def _write_admin_log(db: Session, admin_id: UUID, tenant_id: UUID, action: str, details: str = ""):
     db.add(AdminAccessLog(admin_user_id=admin_id, tenant_id=tenant_id, action=action, details=details[:2000]))
+
+def _send_activity_email(db: Session, event: ActivityEvent):
+    if not all([settings.smtp_host, settings.smtp_user, settings.smtp_password, settings.smtp_from]):
+        return False
+    recipients = {event.actor_email.strip().lower()}
+    recipients.update(x.strip().lower() for x in db.scalars(select(User.email).where(User.role == 'super_admin')).all() if x and x.strip())
+    recipients.discard('')
+    if not recipients: return False
+    tenant = db.get(Tenant, event.tenant_id)
+    stamp = event.created_at.isoformat() if event.created_at else datetime.now(timezone.utc).isoformat()
+    before = json.dumps(event.before_data, ensure_ascii=False, indent=2, default=str) if event.before_data is not None else '(New record)'
+    after = json.dumps(event.after_data, ensure_ascii=False, indent=2, default=str)
+    msg = EmailMessage()
+    msg['Subject'] = '[Digitechified] ' + event.action.title() + ' - ' + event.module + ' - ' + event.record_id
+    msg['From'] = settings.smtp_from
+    msg['To'] = ', '.join(sorted(recipients))
+    msg.set_content('Activity: ' + event.action.upper() + '\nModule: ' + event.module + '\nRecord ID: ' + event.record_id + '\nBusiness: ' + (tenant.name if tenant else str(event.tenant_id)) + '\nChanged by: ' + event.actor_email + '\nDate/time UTC: ' + stamp + '\n\nBEFORE:\n' + before + '\n\nAFTER:\n' + after)
+    try:
+        if settings.smtp_use_ssl:
+            with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, context=ssl.create_default_context(), timeout=15) as server:
+                server.login(settings.smtp_user, settings.smtp_password); server.send_message(msg)
+        else:
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
+                server.ehlo(); server.starttls(context=ssl.create_default_context()); server.ehlo()
+                server.login(settings.smtp_user, settings.smtp_password); server.send_message(msg)
+        return True
+    except Exception as exc:
+        print('Activity email delivery failed: ' + str(exc))
+        return False
 
 
 @app.on_event("startup")
