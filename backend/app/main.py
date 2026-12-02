@@ -91,7 +91,13 @@ def _send_activity_email(db: Session, event: ActivityEvent):
     )
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
-            return 200 <= response.status < 300
+            response_body = response.read(2000).decode("utf-8", errors="replace")
+            accepted = 200 <= response.status < 300
+            if accepted:
+                print(f"Activity email accepted by Brevo: HTTP {response.status}; response={response_body}")
+            else:
+                print(f"Activity email not accepted by Brevo: HTTP {response.status}; response={response_body}")
+            return accepted
     except urllib.error.HTTPError as exc:
         error_body = exc.read(1000).decode("utf-8", errors="replace")
         print(f"Activity email delivery failed: Brevo HTTP {exc.code}: {error_body}")
