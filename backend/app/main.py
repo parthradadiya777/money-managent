@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 import json
-import json
+import html
 import urllib.request
 import urllib.error
 from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile, File, Form
@@ -61,15 +61,41 @@ def _send_activity_email(db: Session, event: ActivityEvent):
     stamp = event.created_at.isoformat() if event.created_at else datetime.now(timezone.utc).isoformat()
     details = json.dumps(event.after_data, ensure_ascii=False, indent=2, default=str)
     subject = f"[Digitechified] New {event.module} entry - {event.record_id}"
+    business_name = tenant.name if tenant else str(event.tenant_id)
     body = (
-        f"New entry created in Digitechified Business Manager\\n\\n"
+        "New entry created in Digitechified Business Manager\\n\\n"
         f"Module: {event.module}\\n"
         f"Record ID: {event.record_id}\\n"
-        f"Business: {tenant.name if tenant else str(event.tenant_id)}\\n"
+        f"Business: {business_name}\\n"
         f"Created by: {event.actor_email}\\n"
         f"Date/time (UTC): {stamp}\\n\\n"
         f"Entry details:\\n{details}"
     )
+    html_details = html.escape(details)
+    html_body = f"""
+    <div style="margin:0;padding:28px;background:#f5f6fa;font-family:Arial,Helvetica,sans-serif;color:#202534">
+      <div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e7e9ef;border-radius:12px;overflow:hidden">
+        <div style="padding:22px 28px;background:#171d2b;color:#ffffff">
+          <div style="font-size:12px;letter-spacing:1.5px;color:#e6bd55;font-weight:bold">DIGITECHIFIED</div>
+          <div style="font-size:22px;font-weight:700;margin-top:8px">New {html.escape(str(event.module))} Entry</div>
+          <div style="font-size:13px;color:#cbd1dc;margin-top:6px">Business Manager notification</div>
+        </div>
+        <div style="padding:26px 28px">
+          <p style="margin:0 0 18px;font-size:15px">A new entry has been added successfully.</p>
+          <table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">
+            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083;width:145px">Module</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4;font-weight:600">{html.escape(str(event.module))}</td></tr>
+            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Record ID</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(event.record_id))}</td></tr>
+            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Business</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(business_name))}</td></tr>
+            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Created by</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(event.actor_email))}</td></tr>
+            <tr><td style="padding:10px 12px;background:#f7f8fb;color:#687083">Date &amp; time (UTC)</td><td style="padding:10px 12px;border-bottom:1px solid #edf0f4">{html.escape(str(stamp))}</td></tr>
+          </table>
+          <h3 style="font-size:16px;margin:26px 0 10px">Entry Details</h3>
+          <pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f8fb;border:1px solid #edf0f4;border-radius:8px;padding:16px;font-family:Consolas,monospace;font-size:12px;line-height:1.6;color:#303747">{html_details}</pre>
+        </div>
+        <div style="padding:15px 28px;background:#fafbfc;border-top:1px solid #edf0f4;color:#8a91a0;font-size:11px">This is an automated notification from Digitechified Business Manager.</div>
+      </div>
+    </div>
+    """
     payload = {
         "sender": {
             "name": settings.brevo_from_name or "Digitechified Business Manager",
@@ -78,6 +104,7 @@ def _send_activity_email(db: Session, event: ActivityEvent):
         "to": [{"email": address} for address in sorted(recipients)],
         "subject": subject,
         "textContent": body,
+        "htmlContent": html_body,
     }
     request = urllib.request.Request(
         "https://api.brevo.com/v3/smtp/email",
