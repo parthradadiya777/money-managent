@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter_dropzone/flutter_dropzone.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:excel/excel.dart' hide Border;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
@@ -617,6 +618,7 @@ class _BusinessHomeState extends State<BusinessHome> {
  int _dailyPage=0;
  static const int _dailyPageSize=100;
  bool _pdfImporting=false;
+ DropzoneViewController? _dropController;
  bool _initialSyncLoading=true;
  int selected=0;
  int selectedFyStart=DateTime.now().month>=4?DateTime.now().year:DateTime.now().year-1;
@@ -1473,6 +1475,31 @@ class _BusinessHomeState extends State<BusinessHome> {
     if(isDaily)FilledButton.icon(onPressed:_pdfImporting?null:()=>_importShippingPdf(),icon:_pdfImporting?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Icon(Icons.picture_as_pdf_outlined),label:Text(_pdfImporting?'Importing PDF...':'Upload Shipping Label PDF')),
    ]),
    const SizedBox(height:16),
+   if(isDaily)Container(
+    height:112,margin:const EdgeInsets.only(top:14),decoration:BoxDecoration(color:const Color(0xFFFFFCF4),borderRadius:BorderRadius.circular(16),border:Border.all(color:const Color(0xFFD6A52A),width:1.4)),
+    child:Stack(children:[
+     Positioned.fill(child:DropzoneView(onCreated:(controller)=>_dropController=controller,onDrop:(event)async{
+      if(_pdfImporting||_dropController==null)return;
+      try{
+       final name=await _dropController!.getFilename(event);
+       final mime=await _dropController!.getFileMIME(event);
+       if(!name.toLowerCase().endsWith('.pdf')&&mime!='application/pdf'){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Please drop a PDF file only.')));
+        return;
+       }
+       final data=await _dropController!.getFileData(event);
+       await _importShippingPdf(droppedFile:PlatformFile(name:name,size:data.length,bytes:data));
+      }catch(e){
+       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not read dropped PDF: $e')));
+      }
+     })),
+     const IgnorePointer(child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      Icon(Icons.cloud_upload_outlined,size:28,color:Color(0xFF9B7417)),
+      SizedBox(height:5),Text('Drag & Drop Shipping Label PDF Here',style:TextStyle(fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
+      Text('Or use Upload Shipping Label PDF button above',style:TextStyle(fontSize:11,color:Colors.black54))
+     ])))
+    ])
+   ),
    if(isDaily)_dailyOrderSummary(allData),
    if(isDaily)...[
     const SizedBox(height:14),
@@ -1610,7 +1637,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   ]);
  }
 
- Future<void> _importShippingPdf() async {
+ Future<void> _importShippingPdf({PlatformFile? droppedFile}) async {
   if(_pdfImporting)return;
   String platform='Myntra';
   final selectedPlatform=await showDialog<String>(
@@ -1641,9 +1668,10 @@ class _BusinessHomeState extends State<BusinessHome> {
    )),
   );
   if(selectedPlatform==null)return;
-  final picked=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['pdf'],withData:true);
-  if(picked==null)return;
-  final bytes=picked.files.single.bytes;
+  final picked=droppedFile==null?await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['pdf'],withData:true):null;
+  if(droppedFile==null&&picked==null)return;
+  final selectedFile=droppedFile??picked!.files.single;
+  final bytes=selectedFile.bytes;
   if(bytes==null||bytes.isEmpty){
    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('PDF file could not be read. Please choose it again.')));
    return;
@@ -1654,7 +1682,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    child:Padding(padding:const EdgeInsets.all(26),child:Column(mainAxisSize:MainAxisSize.min,children:[
     const SizedBox(width:42,height:42,child:CircularProgressIndicator(strokeWidth:3,color:Color(0xFFD6A52A))),
     const SizedBox(height:18),const Text('Reading shipping labels...',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
-    const SizedBox(height:6),Text('Processing ${picked.files.single.name}',textAlign:TextAlign.center,style:const TextStyle(color:Colors.black54,fontSize:12)),
+    const SizedBox(height:6),Text('Processing ${selectedFile.name}',textAlign:TextAlign.center,style:const TextStyle(color:Colors.black54,fontSize:12)),
     const SizedBox(height:4),const Text('Please wait. Do not close this window.',style:TextStyle(color:Colors.black54,fontSize:11)),
    ])),
   )));
@@ -1663,7 +1691,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    final imported=selectedPlatform=='Myntra'?MyntraLabelParser.parse(bytes):MeeshoLabelParser.parse(bytes);
    if(imported.isEmpty)throw Exception('No shipping labels detected. Please check the selected PDF.');
    final existing=rows('Daily Orders');
-   final sourceName=picked.files.single.name;
+   final sourceName=selectedFile.name;
    final today=DateTime.now();
    final importDate='${today.year.toString().padLeft(4,'0')}-${today.month.toString().padLeft(2,'0')}-${today.day.toString().padLeft(2,'0')}';
    for(final item in imported){
