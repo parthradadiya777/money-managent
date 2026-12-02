@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     app_env: str = "production"
     superadmin_email: str | None = None
     superadmin_password: str | None = None
+    brevo_api_key: str | None = None
+    brevo_from_email: str | None = None
+    brevo_from_name: str = "Digitechified Business Manager"
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_user: str | None = None
