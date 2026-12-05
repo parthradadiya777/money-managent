@@ -1485,21 +1485,21 @@ class _BusinessHomeState extends State<BusinessHome> {
  Widget _returnsBrandDateSummary(List<Map> data){
   final grouped=<String,Map<String,num>>{};
   for(final row in data){
-   final date='\${row['Date']??'Not dated'}'.trim(),brand='\${row['Brand']??'Unassigned'}'.trim();
-   final type='\${row['RTO / Return']??''}'.toUpperCase();
-   final qty=num.tryParse('\${row['Details']??0}'.replaceAll(',',''))??0;
+   final date='${row['Date']??'Not dated'}'.trim(),brand='${row['Brand']??'Unassigned'}'.trim();
+   final type='${row['RTO / Return']??''}'.toUpperCase();
+   final qty=num.tryParse('${row['Details']??0}'.replaceAll(',',''))??0;
    final key='$date|$brand';grouped.putIfAbsent(key,()=>{'Return':0,'RTO':0,'Total':0});
    if(type=='RETURN')grouped[key]!['Return']=(grouped[key]!['Return']??0)+qty;
    if(type=='RTO')grouped[key]!['RTO']=(grouped[key]!['RTO']??0)+qty;
    grouped[key]!['Total']=(grouped[key]!['Total']??0)+qty;
   }
   final entries=grouped.entries.toList()..sort((a,b)=>b.key.compareTo(a.key));
-  final totalReturn=data.where((r)=>'\${r['RTO / Return']??''}'.toLowerCase()=='return').fold<num>(0,(v,r)=>v+(num.tryParse('\${r['Details']??0}'.replaceAll(',',''))??0));
-  final totalRto=data.where((r)=>'\${r['RTO / Return']??''}'.toLowerCase()=='rto').fold<num>(0,(v,r)=>v+(num.tryParse('\${r['Details']??0}'.replaceAll(',',''))??0));
+  final totalReturn=data.where((r)=>'${r['RTO / Return']??''}'.toLowerCase()=='return').fold<num>(0,(v,r)=>v+(num.tryParse('${r['Details']??0}'.replaceAll(',',''))??0));
+  final totalRto=data.where((r)=>'${r['RTO / Return']??''}'.toLowerCase()=='rto').fold<num>(0,(v,r)=>v+(num.tryParse('${r['Details']??0}'.replaceAll(',',''))??0));
   return Card(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:const BorderSide(color:Color(0xFFE8E3D8))),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
    const Text('Date-wise & Brand-wise Summary',style:TextStyle(fontWeight:FontWeight.bold,fontSize:14,color:Color(0xFF17233D))),
    const SizedBox(height:8),
-   Row(children:[Expanded(child:Text('Total Return: \${totalReturn.toStringAsFixed(0)}',style:const TextStyle(color:Color(0xFFD65A5A),fontWeight:FontWeight.w600))),Expanded(child:Text('Total RTO: \${totalRto.toStringAsFixed(0)}',style:const TextStyle(color:Color(0xFFB76A3C),fontWeight:FontWeight.w600)))]),
+   Row(children:[Expanded(child:Text('Total Return: ${totalReturn.toStringAsFixed(0)}',style:const TextStyle(color:Color(0xFFD65A5A),fontWeight:FontWeight.w600))),Expanded(child:Text('Total RTO: ${totalRto.toStringAsFixed(0)}',style:const TextStyle(color:Color(0xFFB76A3C),fontWeight:FontWeight.w600)))]),
    const Divider(height:20),
    if(entries.isEmpty)const Text('No return / RTO entries for this period.',style:TextStyle(color:Colors.black54,fontSize:12))
    else SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
@@ -1507,8 +1507,8 @@ class _BusinessHomeState extends State<BusinessHome> {
     columns:const [DataColumn(label:Text('Date')),DataColumn(label:Text('Brand')),DataColumn(label:Text('Return')),DataColumn(label:Text('RTO')),DataColumn(label:Text('Total'))],
     rows:entries.map((entry){final parts=entry.key.split('|');final v=entry.value;return DataRow(cells:[
      DataCell(Text(parts.first)),DataCell(Text(parts.length>1?parts[1]:'Unassigned',style:const TextStyle(fontWeight:FontWeight.w600))),
-     DataCell(Text('\${(v['Return']??0).toStringAsFixed(0)}')),DataCell(Text('\${(v['RTO']??0).toStringAsFixed(0)}')),
-     DataCell(Text('\${(v['Total']??0).toStringAsFixed(0)}',style:const TextStyle(fontWeight:FontWeight.bold))),
+     DataCell(Text('${(v['Return']??0).toStringAsFixed(0)}')),DataCell(Text('${(v['RTO']??0).toStringAsFixed(0)}')),
+     DataCell(Text('${(v['Total']??0).toStringAsFixed(0)}',style:const TextStyle(fontWeight:FontWeight.bold))),
     ]);}).toList(),
    ))),
   ])));
@@ -1517,17 +1517,17 @@ class _BusinessHomeState extends State<BusinessHome> {
   if(selectedRows.isEmpty)return;
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
    title:const Text('Delete selected orders?'),
-   content:Text('Permanently delete \${selectedRows.length} selected SKU records?'),
+   content:Text('Permanently delete ${selectedRows.length} selected SKU records?'),
    actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),style:FilledButton.styleFrom(backgroundColor:Colors.red),child:const Text('Delete'))],
   ));
   if(ok!=true)return;
-  final ids=selectedRows.map((r)=>'\${r['_syncId']??''}').where((id)=>id.isNotEmpty).toSet();
-  final list=rows('Daily Orders');list.removeWhere((r)=>ids.contains('\${r['_syncId']??''}'));
+  final ids=selectedRows.map((r)=>'${r['_syncId']??''}').where((id)=>id.isNotEmpty).toSet();
+  final list=rows('Daily Orders');list.removeWhere((r)=>ids.contains('${r['_syncId']??''}'));
   await saveRows('Daily Orders',list);
   final token=box.get('cloudToken') as String?;
   if(token!=null&&CloudSyncService.configured){for(final id in ids){try{await CloudSyncService(token:token).deleteRecord(id);}catch(_){}}}
   if(mounted)setState(()=>_selectedDailyOrderIds.clear());
-  if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('\${ids.length} selected SKU records deleted.')));
+  if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('${ids.length} selected SKU records deleted.')));
  }
 
  Widget _modulePage(String module){
@@ -1621,8 +1621,8 @@ class _BusinessHomeState extends State<BusinessHome> {
      const Text('100 per page',style:TextStyle(color:Color(0xFF8A6818),fontSize:12,fontWeight:FontWeight.w600)),
     ]),
     if(isDaily)Padding(padding:const EdgeInsets.only(top:10),child:Wrap(spacing:8,runSpacing:8,children:[
-     OutlinedButton.icon(onPressed:filtered.isEmpty?null:(){setState((){if(filtered.every((r)=>_selectedDailyOrderIds.contains('\${r['_syncId']}'))){for(final r in filtered){_selectedDailyOrderIds.remove('\${r['_syncId']}');}}else{for(final r in filtered){final id='\${r['_syncId']??''}';if(id.isNotEmpty)_selectedDailyOrderIds.add(id);}}});},icon:const Icon(Icons.select_all),label:Text(filtered.isNotEmpty&&filtered.every((r)=>_selectedDailyOrderIds.contains('\${r['_syncId']}'))?'Unselect All':'Select All')),
-     FilledButton.icon(onPressed:_selectedDailyOrderIds.isEmpty?null:()=>_deleteSelectedDailyOrders(allData.where((r)=>_selectedDailyOrderIds.contains('\${r['_syncId']}')).toList()),style:FilledButton.styleFrom(backgroundColor:Colors.red),icon:const Icon(Icons.delete_sweep_outlined),label:Text('Delete Selected (\${_selectedDailyOrderIds.length})')),
+     OutlinedButton.icon(onPressed:filtered.isEmpty?null:(){setState((){if(filtered.every((r)=>_selectedDailyOrderIds.contains('${r['_syncId']}'))){for(final r in filtered){_selectedDailyOrderIds.remove('${r['_syncId']}');}}else{for(final r in filtered){final id='${r['_syncId']??''}';if(id.isNotEmpty)_selectedDailyOrderIds.add(id);}}});},icon:const Icon(Icons.select_all),label:Text(filtered.isNotEmpty&&filtered.every((r)=>_selectedDailyOrderIds.contains('${r['_syncId']}'))?'Unselect All':'Select All')),
+     FilledButton.icon(onPressed:_selectedDailyOrderIds.isEmpty?null:()=>_deleteSelectedDailyOrders(allData.where((r)=>_selectedDailyOrderIds.contains('${r['_syncId']}')).toList()),style:FilledButton.styleFrom(backgroundColor:Colors.red),icon:const Icon(Icons.delete_sweep_outlined),label:Text('Delete Selected (${_selectedDailyOrderIds.length})')),
     ])),
    ],
    if(filtered.isEmpty)Container(padding:const EdgeInsets.all(32),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16)),child:Column(children:[
