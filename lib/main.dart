@@ -1648,27 +1648,27 @@ class _BusinessHomeState extends State<BusinessHome> {
     for(final row in visible){
      String key;
      if(module=='Vendor Payments'){key=_vendorMonthKey(row);}
-     else {final d=_dateOf(row);key=d==null?'Date not set':'\${d.year.toString().padLeft(4,'0')}-\${d.month.toString().padLeft(2,'0')}-\${d.day.toString().padLeft(2,'0')}';}
+     else {final d=_dateOf(row);key=d==null?'Date not set':'${d.year.toString().padLeft(4,'0')}-${d.month.toString().padLeft(2,'0')}-${d.day.toString().padLeft(2,'0')}';}
      dateGroups.putIfAbsent(key.isEmpty?'Date not set':key,()=>[]).add(row);
     }
     final dateKeys=dateGroups.keys.toList()..sort((a,b)=>b.compareTo(a));
     final tableCols=cols.where((c)=>c!='Date'&&c!='Month').toList();
     return Column(children:dateKeys.map((dateKey){
      final dayRows=dateGroups[dateKey]!;
-     final heading=dateKey=='Date not set'?dateKey:dateKey.length==7?'\${dateKey.substring(5,7)}/\${dateKey.substring(0,4)}':'\${dateKey.substring(8,10)}/\${dateKey.substring(5,7)}/\${dateKey.substring(0,4)}';
+     final heading=dateKey=='Date not set'?dateKey:dateKey.length==7?'${dateKey.substring(5,7)}/${dateKey.substring(0,4)}':'${dateKey.substring(8,10)}/${dateKey.substring(5,7)}/${dateKey.substring(0,4)}';
      return Card(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:10),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:const BorderSide(color:Color(0xFFE6E2D9))),
-      child:ExpansionTile initiallyExpanded:true tilePadding:const EdgeInsets.symmetric(horizontal:16,vertical:3),childrenPadding:const EdgeInsets.fromLTRB(8,0,8,10),
+      child:ExpansionTile(initiallyExpanded:true,tilePadding:const EdgeInsets.symmetric(horizontal:16,vertical:3),childrenPadding:const EdgeInsets.fromLTRB(8,0,8,10),
        leading:Container(width:40,height:40,decoration:BoxDecoration(color:const Color(0xFFFFF6DF),borderRadius:BorderRadius.circular(11)),child:const Icon(Icons.calendar_month_rounded,color:Color(0xFF9B7417))),
        title:Text(heading,style:const TextStyle(fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
-       subtitle:Text('\${dayRows.length} entries',style:const TextStyle(fontSize:11,color:Colors.black54)),
+       subtitle:Text('${dayRows.length} entries',style:const TextStyle(fontSize:11,color:Colors.black54)),
        children:[SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
         columnSpacing:22,horizontalMargin:10,
         columns:[if(isDaily)const DataColumn(label:Text('Select')),...tableCols.map((col)=>DataColumn(label:Text(col,style:const TextStyle(fontWeight:FontWeight.bold)))),const DataColumn(label:Text('Action'))],
         rows:dayRows.map((row){
          final idx=allData.indexOf(row);
          return DataRow(cells:[
-          if(isDaily)DataCell(Checkbox(value:_selectedDailyOrderIds.contains('\${row['_syncId']}'),onChanged:(v)=>setState((){final id='\${row['_syncId']??''}';if(v==true){_selectedDailyOrderIds.add(id);}else{_selectedDailyOrderIds.remove(id);}}))),
-          ...tableCols.map((col)=>DataCell(Text('\${row[col]??''}',maxLines:1,overflow:TextOverflow.ellipsis))),
+          if(isDaily)DataCell(Checkbox(value:_selectedDailyOrderIds.contains('${row['_syncId']}'),onChanged:(v)=>setState((){final id='${row['_syncId']??''}';if(v==true){_selectedDailyOrderIds.add(id);}else{_selectedDailyOrderIds.remove(id);}}))),
+          ...tableCols.map((col)=>DataCell(Text('${row[col]??''}',maxLines:1,overflow:TextOverflow.ellipsis))),
           DataCell(Row(mainAxisSize:MainAxisSize.min,children:[
            if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
            IconButton(tooltip:'Edit record',icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
@@ -1676,7 +1676,7 @@ class _BusinessHomeState extends State<BusinessHome> {
           ])),
          ]);
         }).toList(),
-       ))],
+       ))]) ,
       );
     }).toList());
    }),
