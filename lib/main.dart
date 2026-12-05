@@ -1649,7 +1649,7 @@ class _BusinessHomeState extends State<BusinessHome> {
      FilledButton.icon(onPressed:_selectedDailyOrderIds.isEmpty?null:()=>_deleteSelectedDailyOrders(allData.where((r)=>_selectedDailyOrderIds.contains('${r['_syncId']}')).toList()),style:FilledButton.styleFrom(backgroundColor:Colors.red),icon:const Icon(Icons.delete_sweep_outlined),label:Text('Delete Selected (${_selectedDailyOrderIds.length})')),
     ])),
    ],
-   if(filtered.isEmpty)Container(padding:const EdgeInsets.all(32),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16)),child:Column(children:[
+   if(!isDaily||_showDailyOrders)...[\n   if(filtered.isEmpty)Container(padding:const EdgeInsets.all(32),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16)),child:Column(children:[
     const Icon(Icons.inbox_outlined,size:42,color:Colors.black38),const SizedBox(height:10),
     Text(isDaily&&query.isNotEmpty?'No matching orders':'No records yet',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
     const SizedBox(height:5),const Text('Try another search or add a record.',style:TextStyle(color:Colors.black54)),
@@ -1690,7 +1690,7 @@ class _BusinessHomeState extends State<BusinessHome> {
       );
     }).toList());
    }),
-   if(isDaily&&_showDailyOrders&&pageCount>1)Padding(padding:const EdgeInsets.symmetric(vertical:14),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+   ],\n   if(isDaily&&_showDailyOrders&&pageCount>1)Padding(padding:const EdgeInsets.symmetric(vertical:14),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
     OutlinedButton.icon(onPressed:_dailyPage>0?()=>setState(()=>_dailyPage--):null,icon:const Icon(Icons.chevron_left),label:const Text('Previous')),
     Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Text('Page ${_dailyPage+1} of $pageCount',style:const TextStyle(fontWeight:FontWeight.w600))),
     OutlinedButton.icon(onPressed:_dailyPage<pageCount-1?()=>setState(()=>_dailyPage++):null,icon:const Icon(Icons.chevron_right),label:const Text('Next')),
