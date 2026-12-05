@@ -1951,7 +1951,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    child:SizedBox(width:MediaQuery.of(ctx).size.width*.9,height:MediaQuery.of(ctx).size.height*.78,child:Padding(padding:const EdgeInsets.all(22),child:Column(mainAxisSize:MainAxisSize.max,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Row(children:[Container(width:44,height:44,decoration:BoxDecoration(color:const Color(0xFF111111),borderRadius:BorderRadius.circular(13)),child:const Icon(Icons.edit_note_rounded,color:Color(0xFFFFC84D),size:26)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Add ${_moduleTitle(module)}',style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),Text(module=='Bank Received'?'Record marketplace bank receipt':'Enter $module details below',style:const TextStyle(color:Colors.black54,fontSize:12))]))]),
     const SizedBox(height:16),
-    Expanded(child:SingleChildScrollView(child:Column(children:controllers.entries.map((e)=>Padding(padding:const EdgeInsets.only(bottom:12),child:_formField(module,e.key,e.value,controllers:controllers))).toList()))),
+    Expanded(child:SingleChildScrollView(child:Column(children:controllers.entries.map((e)=>Padding(padding:const EdgeInsets.only(bottom:12),child:_formField(module,e.key,e.value))).toList()))),
     const SizedBox(height:10),
     Row(children:[Expanded(child:TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel'))),const SizedBox(width:8),Expanded(child:FilledButton.icon(onPressed:()=>Navigator.pop(ctx,true),icon:const Icon(Icons.save_rounded),label:const Text('Save Record')))])
    ]))),
@@ -2032,12 +2032,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   if (normalized == 'gst %') return ['0', '5', '12', '18', '28'];
   return const [];
  }
- num _carriedOpeningBalanceFor(String accountName){
-  final ledgers=calculateAccountLedgers(openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),vendorPayments:rows('Vendor Payment Transactions'),expenses:rows('Expenses'),periodStart:_periodStart(),periodEndExclusive:_periodEndExclusive());
-  for(final ledger in ledgers){if('${ledger['Account Name']}'.trim().toLowerCase()==accountName.trim().toLowerCase())return ledger['Opening Balance'] as num;}
-  return 0;
- }
- Widget _formField(String module, String field, TextEditingController controller, {Map<String,TextEditingController>? controllers}) {
+ Widget _formField(String module, String field, TextEditingController controller) {
   if((module=='Vendor Payments' && field=='Payment Date') || ((module=='Expenses' || module=='Returns & RTO' || module=='Bank Received' || module=='Vendor Payment Transactions' || module=='Opening Balances') && field=='Date')){
    DateTime? selectedDate;
    try{selectedDate=DateTime.tryParse(controller.text);}catch(_){}
@@ -2060,7 +2055,7 @@ class _BusinessHomeState extends State<BusinessHome> {
     decoration: InputDecoration(labelText: 'Choose $field (optional)', prefixIcon: const Icon(Icons.arrow_drop_down_circle_outlined)),
     hint: const Text('Select or type below'),
     items: options.map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(),
-    onChanged: (value) { if (value != null) { controller.text = value; if(module=='Opening Balances'&&field=='Account Name'&&controllers?['Opening Balance']!=null){controllers!['Opening Balance']!.text=_carriedOpeningBalanceFor(value).toStringAsFixed(2);} } },
+    onChanged: (value) { if (value != null) controller.text = value; },
    ),
   );
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -2069,8 +2064,7 @@ class _BusinessHomeState extends State<BusinessHome> {
     labelText: options.isEmpty ? field : 'Or enter $field manually',
     hintText: 'Enter $field',
     prefixIcon: _numeric(field) ? const Icon(Icons.numbers) : null,
-   ), keyboardType: _numeric(field) ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-    onChanged: (value){if(module=='Opening Balances'&&field=='Account Name'&&controllers?['Opening Balance']!=null){controllers!['Opening Balance']!.text=_carriedOpeningBalanceFor(value).toStringAsFixed(2);}}),
+   ), keyboardType: _numeric(field) ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text),
   ]);
  }
  bool _numeric(String key)=>['Qty','Value','Sales','Fees','Shipping','Deductions','Amount','Expense','GST %','Credit','Debit','Balance','Paid','Received'].any((v)=>key.toLowerCase().contains(v.toLowerCase()));
@@ -2087,7 +2081,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    content:SizedBox(width:520,child:SingleChildScrollView(child:Column(
     children:controllers.entries.map((e)=>Padding(
      padding:const EdgeInsets.only(bottom:10),
-     child:_formField(module,e.key,e.value,controllers:controllers),
+     child:_formField(module,e.key,e.value),
     )).toList(),
    ))),
    actions:[
