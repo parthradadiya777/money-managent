@@ -1511,7 +1511,7 @@ class _BusinessHomeState extends State<BusinessHome> {
      DataCell(Text('${(v['Return']??0).toStringAsFixed(0)}')),DataCell(Text('${(v['RTO']??0).toStringAsFixed(0)}')),
      DataCell(Text('${(v['Total']??0).toStringAsFixed(0)}',style:const TextStyle(fontWeight:FontWeight.bold))),
     ]);}).toList(),
-   ))),
+   )),
   ])));
  }
  Future<void> _deleteSelectedDailyOrders(List<Map> selectedRows) async {
