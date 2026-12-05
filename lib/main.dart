@@ -646,6 +646,7 @@ class _BusinessHomeState extends State<BusinessHome> {
  final Set<String> _selectedDailyOrderIds=<String>{};
  String? _dailyPlatformFilter;
  String? _dailyDateFilter;
+ final Set<String> _expandedDailyDates=<String>{};
  static const int _dailyPageSize=100;
  bool _pdfImporting=false;
  DropzoneViewController? _dropController;
@@ -1734,7 +1735,24 @@ class _BusinessHomeState extends State<BusinessHome> {
   }
   final sortedDays=byDay.keys.toList()..sort((a,b)=>b.compareTo(a));
   final sortedPlatforms=byPlatform.keys.toList()..sort();
-  final selectedDay=_dailyDateFilter;
+  final expandedDays=_expandedDailyDates;
+  final dateCards=sortedDays.map((day){
+   final platformData=byDay[day]!;
+   final totalLabels=platformData.values.fold<int>(0,(sum,v)=>sum+(v['labels'] as Set<String>).length);
+   final totalQty=platformData.values.fold<num>(0,(sum,v)=>sum+(v['qty'] as num));
+   final expanded=expandedDays.contains(day);
+   final visiblePlatforms=_dailyPlatformFilter==null?platformData.keys.toList():(platformData.containsKey(_dailyPlatformFilter)?[_dailyPlatformFilter!]:<String>[]);
+   return Card(color:Colors.white,margin:const EdgeInsets.only(bottom:7),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),child:Column(children:[
+    ListTile(dense:true,visualDensity:const VisualDensity(vertical:-2),onTap:()=>setState((){if(expandedDays.contains(day)){expandedDays.remove(day);}else{expandedDays.add(day);}}),leading:const Icon(Icons.calendar_today,color:Color(0xFF9B7417)),title:Text(day,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('$totalLabels labels • Qty ${totalQty.toStringAsFixed(0)}'),trailing:Icon(expanded?Icons.expand_less:Icons.expand_more)),
+    if(expanded) ...visiblePlatforms.map((name){
+     final value=platformData[name]!;
+     final labels=(value['labels'] as Set<String>).length;
+     final qty=value['qty'] as num;
+     final brands=value['brands'] as Map<String,num>;
+     return ExpansionTile(dense:true,title:Text(name),subtitle:Text('$labels shipping labels'),trailing:Text('Qty ${qty.toStringAsFixed(0)}'),children:brands.entries.map((e)=>ListTile(dense:true,title:Text(e.key),trailing:Text('Qty ${e.value.toStringAsFixed(0)}'))).toList());
+    }),
+   ]));
+  }).toList();
   return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
    Wrap(spacing:10,runSpacing:10,children:[
     _metric('Shipping Labels',allLabels.length,Icons.local_shipping,const Color(0xFFD6A52A),false),
@@ -1759,24 +1777,10 @@ class _BusinessHomeState extends State<BusinessHome> {
     return c.maxWidth<680?Column(children:[p,const SizedBox(height:10),b]):Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:p),const SizedBox(width:10),Expanded(child:b)]);
    }),
    const SizedBox(height:14),
-   Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF111111),borderRadius:BorderRadius.circular(14)),child:Row(children:[const Icon(Icons.calendar_month,color:Color(0xFFFFC84D)),const SizedBox(width:8),const Expanded(child:Text('Day-wise order summary • tap date',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),Text('${sortedDays.length} days',style:const TextStyle(color:Color(0xFFFFC84D)))])),
-   ...sortedDays.map((day){
-    final platformData=byDay[day]!;
-    final totalLabels=platformData.values.fold<int>(0,(sum,v)=>sum+(v['labels'] as Set<String>).length);
-    final totalQty=platformData.values.fold<num>(0,(sum,v)=>sum+(v['qty'] as num));
-    final selected=selectedDay==day;
-    final visiblePlatforms=_dailyPlatformFilter==null?platformData.keys.toList():(platformData.containsKey(_dailyPlatformFilter)?[_dailyPlatformFilter!]:<String>[]);
-    return Card(color:Colors.white,child:Column(children:[
-     ListTile(onTap:()=>setState(()=>_dailyDateFilter=selected?null:day),leading:const Icon(Icons.calendar_today,color:Color(0xFF9B7417)),title:Text(day,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('$totalLabels shipping labels • Qty ${totalQty.toStringAsFixed(0)}'),trailing:const Icon(Icons.chevron_right)),
-     if(selected||selectedDay==null) ...visiblePlatforms.map((name){
-      final value=platformData[name]!;
-      final labels=(value['labels'] as Set<String>).length;
-      final qty=value['qty'] as num;
-      final brands=value['brands'] as Map<String,num>;
-      return ExpansionTile(dense:true,title:Text(name),subtitle:Text('$labels shipping labels'),trailing:Text('Qty ${qty.toStringAsFixed(0)}'),children:brands.entries.map((e)=>ListTile(dense:true,title:Text(e.key),trailing:Text('Qty ${e.value.toStringAsFixed(0)}'))).toList());
-     }),
-    ]));
-   }),
+   Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF111111),borderRadius:BorderRadius.circular(14)),child:Row(children:[const Icon(Icons.calendar_month,color:Color(0xFFFFC84D)),const SizedBox(width:8),const Expanded(child:Text('Day-wise order summary • tap dates to expand',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),Text('${sortedDays.length} days',style:const TextStyle(color:Color(0xFFFFC84D)))])),
+   const SizedBox(height:6),
+   SizedBox(height:420,child:ListView(padding:EdgeInsets.zero,children:dateCards)),
+   const SizedBox(height:8),
    const SizedBox(height:8),
    const Text('Shipping label count ane SKU quantity alag alag calculate thay che. Marketplace list data pramane automatic update thay che.',style:TextStyle(color:Colors.black54,fontSize:12))
   ]);
