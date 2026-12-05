@@ -889,7 +889,7 @@ class _BusinessHomeState extends State<BusinessHome> {
  }
 
   List<String> _platformNames() {
-   final names=<String>{..._platformNames()};
+   final names=<String>{...platforms};
    for(final row in rows('Masters')) {
     if('${row['Record Type']??''}'.toLowerCase()=='platform') {
      final name='${row['Name']??''}'.trim();
