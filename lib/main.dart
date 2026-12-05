@@ -1581,7 +1581,7 @@ class _BusinessHomeState extends State<BusinessHome> {
          if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
          const Spacer(),
          IconButton(tooltip:'Edit record',visualDensity:VisualDensity.compact,icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
-         IconButton(tooltip:'Delete record',visualDensity:VisualDensity.compact,icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,idx)),
+         IconButton(tooltip:'Delete record',visualDensity:VisualDensity.compact,icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,row)),
         ]),
        ])),
       );
@@ -1596,7 +1596,7 @@ class _BusinessHomeState extends State<BusinessHome> {
        DataCell(Row(mainAxisSize:MainAxisSize.min,children:[
         if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
         IconButton(tooltip:'Edit record',icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
-        IconButton(tooltip:'Delete record',icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,idx)),
+        IconButton(tooltip:'Delete record',icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,row)),
        ])),
       ]);
      }).toList(),
@@ -1957,8 +1957,17 @@ class _BusinessHomeState extends State<BusinessHome> {
   noteController.dispose();
  }
 
- Future<void> _deleteRecord(String module,int index) async {
+ Future<void> _deleteRecord(String module,Map targetRow) async {
   final list=rows(module);
+  final targetId=targetRow['_syncId']?.toString();
+  final index=targetId==null
+    ? list.indexWhere((item)=>mapEquals(item,targetRow))
+    : list.indexWhere((item)=>item['_syncId']?.toString()==targetId);
+  if(index<0) {
+   if(mounted) ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content:Text('Record not found. Refresh and try again.')));
+   return;
+  }
   final removed=list.removeAt(index);
   final id=removed['_syncId']?.toString();
   await saveRows(module,list);
