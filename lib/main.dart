@@ -1647,6 +1647,24 @@ class _BusinessHomeState extends State<BusinessHome> {
     Text(isDaily&&query.isNotEmpty?'No matching orders':'No records yet',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
     const SizedBox(height:5),const Text('Try another search or add a record.',style:TextStyle(color:Colors.black54)),
    ])) else Builder(builder:(context){
+    if(isDaily){
+     final tableCols=cols.where((c)=>c!='Date'&&c!='Month').toList();
+     return Card(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:10),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:const BorderSide(color:Color(0xFFE6E2D9))),child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
+      columnSpacing:22,horizontalMargin:10,
+      columns:[const DataColumn(label:Text('Select')),...tableCols.map((col)=>DataColumn(label:Text(col,style:const TextStyle(fontWeight:FontWeight.bold)))),const DataColumn(label:Text('Action'))],
+      rows:visible.map((row){
+       final idx=allData.indexOf(row);
+       return DataRow(cells:[
+        DataCell(Checkbox(value:_selectedDailyOrderIds.contains('${row['_syncId']}'),onChanged:(v)=>setState((){final id='${row['_syncId']??''}';if(v==true){_selectedDailyOrderIds.add(id);}else{_selectedDailyOrderIds.remove(id);}}))),
+        ...tableCols.map((col)=>DataCell(Text('${row[col]??''}',maxLines:1,overflow:TextOverflow.ellipsis))),
+        DataCell(Row(mainAxisSize:MainAxisSize.min,children:[
+         IconButton(tooltip:'Edit record',icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
+         IconButton(tooltip:'Delete record',icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,row)),
+        ])),
+       ]);
+      }).toList(),
+     )));
+    }
     final dateGroups=<String,List<Map>>{};
     for(final row in visible){
      String key;
