@@ -940,11 +940,11 @@ class _BusinessHomeState extends State<BusinessHome> {
   bool _beforePeriod(Map row){final d=_dateOf(row);return d!=null&&d.isBefore(_periodStart());}
   num _cashOpeningBalance()=>calculateOpeningCashBalance(
    openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),
-   vendorPayments:rows('Vendor Payment Transactions'),expenses:rows('Expenses'),periodStart:_periodStart(),
+   vendorPayments:const [],expenses:rows('Expenses'),periodStart:_periodStart(),
   );
  num _bankAvailableBalance(){
   final bankNames=rows('Opening Balances').where((r)=>'${r['Account Type']??''}'.toLowerCase()=='bank').map((r)=>'${r['Account Name']??''}'.trim()).where((v)=>v.isNotEmpty).toSet();
-  final ledgers=calculateAccountLedgers(openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),vendorPayments:rows('Vendor Payment Transactions'),expenses:rows('Expenses'),periodStart:_periodStart(),periodEndExclusive:_periodEndExclusive());
+  final ledgers=calculateAccountLedgers(openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),vendorPayments:const [],expenses:rows('Expenses'),periodStart:_periodStart(),periodEndExclusive:_periodEndExclusive());
   return ledgers.where((ledger)=>bankNames.isEmpty||bankNames.contains('${ledger['Account Name']}')).fold<num>(0,(total,ledger)=>total+(ledger['Closing Balance'] as num));
  }
   num _returnQty(List<Map> data,String type)=>data.where((r)=>'${r['RTO / Return']??''}'.toLowerCase()==type.toLowerCase()).fold<num>(0,(v,r)=>v+(num.tryParse('${r['Details']??0}'.replaceAll(',',''))??0));
@@ -1430,7 +1430,6 @@ class _BusinessHomeState extends State<BusinessHome> {
       metricLink('Packed',orderQty,Icons.inventory_2_outlined,const Color(0xFF16865B),false,1),
       metricLink('Returns',returnQty,Icons.assignment_return,const Color(0xFFD65A5A),false,2),
       metricLink('RTO',rtoQty,Icons.undo,const Color(0xFFB76A3C),false,2),
-      metricLink('Vendor Payments Made',_total(paymentRows,'Amount'),Icons.payments,const Color(0xFF8A5BD1),true,7),
       metricLink('Bank Received',bankReceived,Icons.account_balance,const Color(0xFF16865B),true,4),
       metricLink('Bank Debit',expenseTotal,Icons.receipt_long,const Color(0xFFDA8B25),true,5),
       metricLink('Available Bank Balance',_bankAvailableBalance(),Icons.account_balance_wallet_outlined,const Color(0xFF16865B),true,4),
