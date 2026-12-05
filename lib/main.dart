@@ -1430,6 +1430,7 @@ class _BusinessHomeState extends State<BusinessHome> {
       metricLink('Packed',orderQty,Icons.inventory_2_outlined,const Color(0xFF16865B),false,1),
       metricLink('Returns',returnQty,Icons.assignment_return,const Color(0xFFD65A5A),false,2),
       metricLink('RTO',rtoQty,Icons.undo,const Color(0xFFB76A3C),false,2),
+      metricLink('Vendor Payments Made',_total(paymentRows,'Amount'),Icons.payments,const Color(0xFF8A5BD1),true,7),
       metricLink('Bank Received',bankReceived,Icons.account_balance,const Color(0xFF16865B),true,4),
       metricLink('Bank Debit',expenseTotal,Icons.receipt_long,const Color(0xFFDA8B25),true,5),
       metricLink('Available Bank Balance',_bankAvailableBalance(),Icons.account_balance_wallet_outlined,const Color(0xFF16865B),true,4),
