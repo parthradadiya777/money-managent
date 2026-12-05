@@ -1706,6 +1706,11 @@ class _BusinessHomeState extends State<BusinessHome> {
 
  Future<void> _importShippingPdf({PlatformFile? droppedFile}) async {
   if(_pdfImporting)return;
+  final platformOptions=<String>{
+   'Myntra','Meesho','Flipkart','Amazon','AJIO',
+   ...rows('Masters').where((r)=>'${r['Record Type']??''}'.toLowerCase()=='platform').map((r)=>'${r['Name']??''}'.trim()).where((v)=>v.isNotEmpty),
+   ...rows('Daily Orders').map((r)=>'${r['Platform']??''}'.trim()).where((v)=>v.isNotEmpty),
+  }.toList()..sort();
   String platform='Myntra';
   final selectedPlatform=await showDialog<String>(
    context:context,
@@ -1720,7 +1725,36 @@ class _BusinessHomeState extends State<BusinessHome> {
       ])),
      ]),
      const SizedBox(height:22),
-     DropdownButtonFormField<String>(value:platform,isExpanded:true,decoration:const InputDecoration(labelText:'Marketplace',prefixIcon:Icon(Icons.storefront_outlined)),items:const ['Myntra','Meesho'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v){if(v!=null)setDialog(()=>platform=v);}),
+     DropdownButtonFormField<String>(
+      value:platform,isExpanded:true,
+      decoration:const InputDecoration(labelText:'Marketplace',prefixIcon:Icon(Icons.storefront_outlined)),
+      items:[
+       ...platformOptions.map((v)=>DropdownMenuItem(value:v,child:Text(v))),
+       const DropdownMenuItem(value:'__add_marketplace__',child:Text('+ Add new marketplace')),
+      ],
+      onChanged:(v)async{
+       if(v==null)return;
+       if(v=='__add_marketplace__'){
+        final controller=TextEditingController();
+        final name=await showDialog<String>(context:ctx,builder:(dialogContext)=>AlertDialog(
+         title:const Text('Add marketplace'),
+         content:TextField(controller:controller,autofocus:true,decoration:const InputDecoration(labelText:'Marketplace name',hintText:'e.g. Ajio, Amazon, Flipkart')),
+         actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel')),
+          FilledButton(onPressed:()=>Navigator.pop(dialogContext,controller.text.trim()),child:const Text('Add')),
+         ],
+        ));
+        final clean=(name??'').trim();
+        if(clean.isNotEmpty){
+         final masters=rows('Masters');
+         final exists=masters.any((r)=>'${r['Record Type']??''}'.toLowerCase()=='platform'&&'${r['Name']??''}'.trim().toLowerCase()==clean.toLowerCase());
+         if(!exists)await saveRows('Masters',[...masters,{'Record Type':'Platform','Name':clean}]);
+         if(!platformOptions.any((v)=>v.toLowerCase()==clean.toLowerCase()))platformOptions.add(clean);
+         setDialog(()=>platform=clean);
+        }
+       }else{setDialog(()=>platform=v);}
+      },
+     ),
      const SizedBox(height:12),
      Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFFF1EBDD),borderRadius:BorderRadius.circular(12)),child:const Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Icon(Icons.info_outline,color:Color(0xFF8A6818),size:18),SizedBox(width:8),Expanded(child:Text('Only shipping labels are counted. Myntra brand will be saved as JIPROSTORE.',style:TextStyle(fontSize:12,color:Color(0xFF5F512F)))),
@@ -1755,7 +1789,11 @@ class _BusinessHomeState extends State<BusinessHome> {
   )));
   await Future<void>.delayed(const Duration(milliseconds:120));
   try{
-   final imported=selectedPlatform=='Myntra'?MyntraLabelParser.parse(bytes):MeeshoLabelParser.parse(bytes);
+   final imported=selectedPlatform=='Myntra'
+    ?MyntraLabelParser.parse(bytes)
+    :selectedPlatform=='Meesho'
+     ?MeeshoLabelParser.parse(bytes)
+     :throw FormatException('Marketplace added. PDF auto-reading for $selectedPlatform needs one sample shipping-label PDF to configure its format.');
    if(imported.isEmpty)throw Exception('No shipping labels detected. Please check the selected PDF.');
    final existing=rows('Daily Orders');
    final sourceName=selectedFile.name;
