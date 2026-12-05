@@ -888,6 +888,21 @@ class _BusinessHomeState extends State<BusinessHome> {
   if(choice!=null&&mounted)setState(()=>selected=choice);
  }
 
+  List<String> _platformNames() {
+   final names=<String>{..._platformNames()};
+   for(final row in rows('Masters')) {
+    if('${row['Record Type']??''}'.toLowerCase()=='platform') {
+     final name='${row['Name']??''}'.trim();
+     if(name.isNotEmpty)names.add(name);
+    }
+   }
+   for(final row in rows('Daily Orders')) {
+    final name='${row['Platform']??''}'.trim();
+    if(name.isNotEmpty)names.add(name);
+   }
+   final result=names.toList()..sort((a,b)=>a.compareTo(b));
+   return result;
+  }
   String _moduleTitle(String module)=>module=='Vendor Payment Transactions'?'Vendor Pending Payment':module=='Expenses'?'Bank Debit':module;
   String _fyLabel(int y)=>'$y-${(y+1).toString().substring(2)}';
   DateTime? _dateOf(Map r)=>parseAccountingDate(r);
@@ -953,7 +968,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    Widget line(String k,num n)=>Padding(padding:const EdgeInsets.symmetric(vertical:7),child:Row(children:[Expanded(child:Text(k,style:const TextStyle(fontSize:13))),Text(money(n),style:const TextStyle(fontWeight:FontWeight.w700,fontSize:13))]));
    Widget panel(String title,IconData icon,List<Widget> children)=>Card(elevation:0,color:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:const BorderSide(color:Color(0xFFE9E5DC))),child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Icon(icon,color:const Color(0xFFB88919)),const SizedBox(width:9),Text(title,style:const TextStyle(fontSize:14,fontWeight:FontWeight.bold,letterSpacing:.3))]),const Divider(height:24),...children])));
    final marketplace=<Widget>[];
-   for(final platform in platforms){
+   for(final platform in _platformNames()){
     final total=o.where((r)=>'${r['Platform']??''}'.toLowerCase()==platform.toLowerCase()).fold<num>(0,(x,r)=>x+(num.tryParse('${r['Orders Qty']??0}')??0));
     final pr=_returnQty(ret.where((r)=>'${r['Platform']??''}'.toLowerCase()==platform.toLowerCase()).toList(),'Return');
     final pt=_returnQty(ret.where((r)=>'${r['Platform']??''}'.toLowerCase()==platform.toLowerCase()).toList(),'RTO');
@@ -977,7 +992,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    ]);
   }
   Widget _reportMetric(String title,num value)=>Container(width:175,padding:const EdgeInsets.all(13),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(12)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:const TextStyle(fontSize:11,color:Colors.black54)),Text(value.toStringAsFixed(0),style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold))]));
-  List<String> _reportLines(){final o=_periodRows('Daily Orders'),e=_periodRows('Expenses'),b=_periodRows('Bank Received'),p=_periodRows('Vendor Payment Transactions'),v=_periodRows('Vendor Payments');final sales=_total(o,'Delivered Sales'),fees=_total(o,'Commission / Fees')+_total(o,'Shipping Fees')+_total(o,'Other Deductions'),expense=_total(e,'Expense');final ret=_periodRows('Returns & RTO');final total=_total(o,'Orders Qty'),returns=_returnQty(ret,'Return'),rto=_returnQty(ret,'RTO');final opening=_cashOpeningBalance();final closing=opening+_total(b,'Amount')-_total(p,'Amount')-expense;final accountLedgers=calculateAccountLedgers(openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),vendorPayments:rows('Vendor Payment Transactions'),expenses:rows('Expenses'),periodStart:_periodStart(),periodEndExclusive:_periodEndExclusive());final lines=<String>['DIGITECHIFIED BUSINESS MANAGER','FINANCIAL REPORT • $_periodLabel','','PROFIT & LOSS','Delivered Sales: ${money(sales)}','Marketplace Fees & Deductions: ${money(fees)}','Operating Expenses: ${money(expense)}','Operating Result before inventory cost: ${money(sales-fees-expense)}','Vendor Purchases: ${money(_total(v,'New Amount'))}','','MARKETPLACE PACKING SUMMARY','Platform | Orders | Packed | Return | RTO'];for(final platform in platforms){final qty=o.where((r)=>'${r['Platform']??''}'.toLowerCase()==platform.toLowerCase()).fold<num>(0,(x,r)=>x+(num.tryParse('${r['Orders Qty']??0}')??0));final pr=_returnQty(ret.where((r)=>'${r['Platform']??''}'.toLowerCase()==platform.toLowerCase()).toList(),'Return');final rt=_returnQty(ret.where((r)=>'${r['Platform']??''}'.toLowerCase()==platform.toLowerCase()).toList(),'RTO');lines.add('$platform | $qty | ${(qty-pr-rt).clamp(0,double.infinity)} | $pr | $rt');}lines.addAll(['Total orders: $total','Total packed: ${(total-returns-rto).clamp(0,double.infinity)}','Total returns: $returns','Total RTO: $rto','','CASH MOVEMENT','Opening Cash / Bank: ${money(opening)}','Bank Receipts: ${money(_total(b,'Amount'))}','Vendor Payments: ${money(_total(p,'Amount'))}','Operating Expenses: ${money(expense)}','Net Tracked Cash Movement: ${money(_total(b,'Amount')-_total(p,'Amount')-expense)}','Estimated Closing Cash / Bank: ${money(closing)}','','ACCOUNT-WISE CASH / BANK RECONCILIATION','Account | Opening | Receipts | Vendor Payments | Expenses | Closing',...accountLedgers.map((a)=>'${a['Account Name']} | ${money(a['Opening Balance'] as num)} | ${money(a['Receipts'] as num)} | ${money(a['Vendor Payments'] as num)} | ${money(a['Expenses'] as num)} | ${money(a['Closing Balance'] as num)}'),'Prepared by DIGITECHIFIED']);return lines;}
+  List<String> _reportLines(){final o=_periodRows('Daily Orders'),e=_periodRows('Expenses'),b=_periodRows('Bank Received'),p=_periodRows('Vendor Payment Transactions'),v=_periodRows('Vendor Payments');final sales=_total(o,'Delivered Sales'),fees=_total(o,'Commission / Fees')+_total(o,'Shipping Fees')+_total(o,'Other Deductions'),expense=_total(e,'Expense');final ret=_periodRows('Returns & RTO');final total=_total(o,'Orders Qty'),returns=_returnQty(ret,'Return'),rto=_returnQty(ret,'RTO');final opening=_cashOpeningBalance();final closing=opening+_total(b,'Amount')-_total(p,'Amount')-expense;final accountLedgers=calculateAccountLedgers(openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),vendorPayments:rows('Vendor Payment Transactions'),expenses:rows('Expenses'),periodStart:_periodStart(),periodEndExclusive:_periodEndExclusive());final lines=<String>['DIGITECHIFIED BUSINESS MANAGER','FINANCIAL REPORT • $_periodLabel','','PROFIT & LOSS','Delivered Sales: ${money(sales)}','Marketplace Fees & Deductions: ${money(fees)}','Operating Expenses: ${money(expense)}','Operating Result before inventory cost: ${money(sales-fees-expense)}','Vendor Purchases: ${money(_total(v,'New Amount'))}','','MARKETPLACE PACKING SUMMARY','Platform | Orders | Packed | Return | RTO'];for(final platform in _platformNames()){final qty=o.where((r)=>'${r['Platform']??''}'.toLowerCase()==platform.toLowerCase()).fold<num>(0,(x,r)=>x+(num.tryParse('${r['Orders Qty']??0}')??0));final pr=_returnQty(ret.where((r)=>'${r['Platform']??''}'.toLowerCase()==platform.toLowerCase()).toList(),'Return');final rt=_returnQty(ret.where((r)=>'${r['Platform']??''}'.toLowerCase()==platform.toLowerCase()).toList(),'RTO');lines.add('$platform | $qty | ${(qty-pr-rt).clamp(0,double.infinity)} | $pr | $rt');}lines.addAll(['Total orders: $total','Total packed: ${(total-returns-rto).clamp(0,double.infinity)}','Total returns: $returns','Total RTO: $rto','','CASH MOVEMENT','Opening Cash / Bank: ${money(opening)}','Bank Receipts: ${money(_total(b,'Amount'))}','Vendor Payments: ${money(_total(p,'Amount'))}','Operating Expenses: ${money(expense)}','Net Tracked Cash Movement: ${money(_total(b,'Amount')-_total(p,'Amount')-expense)}','Estimated Closing Cash / Bank: ${money(closing)}','','ACCOUNT-WISE CASH / BANK RECONCILIATION','Account | Opening | Receipts | Vendor Payments | Expenses | Closing',...accountLedgers.map((a)=>'${a['Account Name']} | ${money(a['Opening Balance'] as num)} | ${money(a['Receipts'] as num)} | ${money(a['Vendor Payments'] as num)} | ${money(a['Expenses'] as num)} | ${money(a['Closing Balance'] as num)}'),'Prepared by DIGITECHIFIED']);return lines;}
   Future<void> _exportFinancialPdf() async {
     PdfDocument? doc;
     try {
@@ -1074,7 +1089,7 @@ class _BusinessHomeState extends State<BusinessHome> {
         x += colWidths[c];
       }
       y += 25;
-      for (final platform in platforms) {
+      for (final platform in _platformNames()) {
         final po = o.where((r) => '${r['Platform'] ?? ''}'.toLowerCase() == platform.toLowerCase()).toList();
         final pr = ret.where((r) => '${r['Platform'] ?? ''}'.toLowerCase() == platform.toLowerCase()).toList();
         final q = _total(po, 'Orders Qty');
@@ -1243,7 +1258,7 @@ class _BusinessHomeState extends State<BusinessHome> {
       twoCol(overview, 26, 'Vendor pending balances', money(vendors.fold<num>(0, (v, r) => v + (num.tryParse('${r['Closing Balance'] ?? r['Pending Amount'] ?? 0}') ?? 0))));
       twoCol(overview, 27, 'Inventory / receivables / opening cash / loans / capital', 'NOT RECORDED');
       for (var c = 0; c < 4; c++) overview.setColumnWidth(c, c == 0 ? 48 : 22);
-      makeTable('Marketplace', ['Platform', 'Orders', 'Packed', 'Returns', 'RTO'], platforms.map((platform) {
+      makeTable('Marketplace', ['Platform', 'Orders', 'Packed', 'Returns', 'RTO'], _platformNames().map((platform) {
         final po = o.where((r) => '${r['Platform'] ?? ''}'.toLowerCase() == platform.toLowerCase()).toList();
         final pr = ret.where((r) => '${r['Platform'] ?? ''}'.toLowerCase() == platform.toLowerCase()).toList();
         final q = _total(po, 'Orders Qty'), rr = _returnQty(pr, 'Return'), rt = _returnQty(pr, 'RTO');
@@ -1423,10 +1438,10 @@ class _BusinessHomeState extends State<BusinessHome> {
     const SizedBox(height:6),
     SizedBox(height:compact?104:112,child:ListView.separated(
      scrollDirection:Axis.horizontal,
-     itemCount:platforms.length,
+     itemCount:_platformNames().length,
      separatorBuilder:(_,__)=>const SizedBox(width:8),
      itemBuilder:(context,index){
-      final p=platforms[index];
+      final p=_platformNames()[index];
       final list=orderRows.where((e)=>'${e['Platform']??''}'.toLowerCase()==p.toLowerCase()).toList();
       final qty=list.fold<num>(0,(v,e)=>v+(num.tryParse('${e['Orders Qty']??0}')??0));
       final platformReturns=returnRows.where((e)=>'${e['Platform']??'Unknown'}'.toLowerCase()==p.toLowerCase()&&'${e['RTO / Return']??''}'.toLowerCase()=='return').fold<num>(0,(v,e)=>v+(num.tryParse('${e['Details']??0}')??0));
@@ -1921,7 +1936,7 @@ class _BusinessHomeState extends State<BusinessHome> {
 
  List<String> _optionsFor(String module, String field) {
   final normalized = field.toLowerCase();
-  if (normalized == 'platform') return platforms;
+  if (normalized == 'platform') return _platformNames();
   if (normalized == 'vendor name' || normalized == 'vendor') {
     return rows('Vendor Payments').map((r) => '${r['Vendor Name'] ?? ''}'.trim()).where((v) => v.isNotEmpty).toSet().toList();
   }
