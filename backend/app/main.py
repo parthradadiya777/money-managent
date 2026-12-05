@@ -46,6 +46,13 @@ def _write_admin_log(db: Session, admin_id: UUID, tenant_id: UUID, action: str, 
 
 
 def _activity_email_allowed(user: Principal, action: str, record_id: str) -> bool:
+    # Automated test environments must never send real activity emails.
+    if settings.app_env.lower() in {"test", "testing"}:
+        print(
+            "Activity email skipped: test environment; "
+            f"actor={user.email}; action={action}; record_id={record_id}"
+        )
+        return False
     allowed = user.role != "super_admin"
     print(
         "Activity email decision: "
