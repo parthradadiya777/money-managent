@@ -1643,51 +1643,42 @@ class _BusinessHomeState extends State<BusinessHome> {
     const Icon(Icons.inbox_outlined,size:42,color:Colors.black38),const SizedBox(height:10),
     Text(isDaily&&query.isNotEmpty?'No matching orders':'No records yet',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
     const SizedBox(height:5),const Text('Try another search or add a record.',style:TextStyle(color:Colors.black54)),
-   ])) else LayoutBuilder(builder:(context,tableViewport){
-    if(tableViewport.maxWidth<680){
-     return Column(children:visible.map((row){
-      final idx=allData.indexOf(row);
-      final displayCols=cols.take(4).toList();
-      return Card(
-       color:Colors.white,elevation:0,
-       margin:const EdgeInsets.only(bottom:10),
-       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:const BorderSide(color:Color(0xFFE8E3D8))),
-       child:Padding(padding:const EdgeInsets.all(13),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        ...displayCols.asMap().entries.map((entry)=>Padding(
-         padding:const EdgeInsets.symmetric(vertical:4),
-         child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          SizedBox(width:112,child:Text(entry.value,style:const TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w600))),
-          const SizedBox(width:8),
-          Expanded(child:Text('${row[entry.value]??'—'}',style:const TextStyle(fontSize:12,color:Color(0xFF17233D)),maxLines:2,overflow:TextOverflow.ellipsis)),
-         ]),
-        )),
-        const Divider(height:14),
-        Row(children:[
-         if(isDaily)Checkbox(value:_selectedDailyOrderIds.contains('${row['_syncId']}'),onChanged:(v)=>setState((){final id='${row['_syncId']??''}';if(v==true){_selectedDailyOrderIds.add(id);}else{_selectedDailyOrderIds.remove(id);}})),
-         if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
-         const Spacer(),
-         IconButton(tooltip:'Edit record',visualDensity:VisualDensity.compact,icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
-         IconButton(tooltip:'Delete record',visualDensity:VisualDensity.compact,icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,row)),
-        ]),
-       ])),
-      );
-     }).toList());
+   ])) else Builder(builder:(context){
+    final dateGroups=<String,List<Map>>{};
+    for(final row in visible){
+     String key;
+     if(module=='Vendor Payments'){key=_vendorMonthKey(row);}
+     else {final d=_dateOf(row);key=d==null?'Date not set':'\${d.year.toString().padLeft(4,'0')}-\${d.month.toString().padLeft(2,'0')}-\${d.day.toString().padLeft(2,'0')}';}
+     dateGroups.putIfAbsent(key.isEmpty?'Date not set':key,()=>[]).add(row);
     }
-    return Card(color:Colors.white,elevation:0,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
-     columns:[if(isDaily)const DataColumn(label:Text('Select')), ...cols.take(6).map((col)=>DataColumn(label:Text(col,style:const TextStyle(fontWeight:FontWeight.bold)))),const DataColumn(label:Text('Action'))],
-     rows:visible.map((row){
-      final idx=allData.indexOf(row);
-      return DataRow(cells:[
-       if(isDaily)DataCell(Checkbox(value:_selectedDailyOrderIds.contains('${row['_syncId']}'),onChanged:(v)=>setState((){final id='${row['_syncId']??''}';if(v==true){_selectedDailyOrderIds.add(id);}else{_selectedDailyOrderIds.remove(id);}}))),
-       ...cols.take(6).map((col)=>DataCell(Text('${row[col]??''}',maxLines:1,overflow:TextOverflow.ellipsis))),
-       DataCell(Row(mainAxisSize:MainAxisSize.min,children:[
-        if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
-        IconButton(tooltip:'Edit record',icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
-        IconButton(tooltip:'Delete record',icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,row)),
-       ])),
-      ]);
-     }).toList(),
-    )));
+    final dateKeys=dateGroups.keys.toList()..sort((a,b)=>b.compareTo(a));
+    final tableCols=cols.where((c)=>c!='Date'&&c!='Month').toList();
+    return Column(children:dateKeys.map((dateKey){
+     final dayRows=dateGroups[dateKey]!;
+     final heading=dateKey=='Date not set'?dateKey:dateKey.length==7?'\${dateKey.substring(5,7)}/\${dateKey.substring(0,4)}':'\${dateKey.substring(8,10)}/\${dateKey.substring(5,7)}/\${dateKey.substring(0,4)}';
+     return Card(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:10),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:const BorderSide(color:Color(0xFFE6E2D9))),
+      child:ExpansionTile initiallyExpanded:true tilePadding:const EdgeInsets.symmetric(horizontal:16,vertical:3),childrenPadding:const EdgeInsets.fromLTRB(8,0,8,10),
+       leading:Container(width:40,height:40,decoration:BoxDecoration(color:const Color(0xFFFFF6DF),borderRadius:BorderRadius.circular(11)),child:const Icon(Icons.calendar_month_rounded,color:Color(0xFF9B7417))),
+       title:Text(heading,style:const TextStyle(fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
+       subtitle:Text('\${dayRows.length} entries',style:const TextStyle(fontSize:11,color:Colors.black54)),
+       children:[SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
+        columnSpacing:22,horizontalMargin:10,
+        columns:[if(isDaily)const DataColumn(label:Text('Select')),...tableCols.map((col)=>DataColumn(label:Text(col,style:const TextStyle(fontWeight:FontWeight.bold)))),const DataColumn(label:Text('Action'))],
+        rows:dayRows.map((row){
+         final idx=allData.indexOf(row);
+         return DataRow(cells:[
+          if(isDaily)DataCell(Checkbox(value:_selectedDailyOrderIds.contains('\${row['_syncId']}'),onChanged:(v)=>setState((){final id='\${row['_syncId']??''}';if(v==true){_selectedDailyOrderIds.add(id);}else{_selectedDailyOrderIds.remove(id);}}))),
+          ...tableCols.map((col)=>DataCell(Text('\${row[col]??''}',maxLines:1,overflow:TextOverflow.ellipsis))),
+          DataCell(Row(mainAxisSize:MainAxisSize.min,children:[
+           if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
+           IconButton(tooltip:'Edit record',icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
+           IconButton(tooltip:'Delete record',icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()=>_deleteRecord(module,row)),
+          ])),
+         ]);
+        }).toList(),
+       ))],
+      );
+    }).toList());
    }),
    if(isDaily&&pageCount>1)Padding(padding:const EdgeInsets.symmetric(vertical:14),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
     OutlinedButton.icon(onPressed:_dailyPage>0?()=>setState(()=>_dailyPage--):null,icon:const Icon(Icons.chevron_left),label:const Text('Previous')),
