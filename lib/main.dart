@@ -1673,10 +1673,11 @@ class _BusinessHomeState extends State<BusinessHome> {
       return ListTile(dense:true,title:Text(name),subtitle:Text('$labels shipping labels'),trailing:Text('Qty ${qty.toStringAsFixed(0)}',style:const TextStyle(fontWeight:FontWeight.w700)),onTap:()=>setState(()=>_dailyPlatformFilter=_dailyPlatformFilter==name?null:name));
      }),
     ])));
+    final brandRows=brandTotals.entries.toList()..sort((a,b)=>a.key.compareTo(b.key));
     final b=Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
      const Text('Brand-wise quantity',style:TextStyle(fontWeight:FontWeight.bold)),
-     ...brandTotals.entries.toList()..sort((a,b)=>a.key.compareTo(b.key)),
-    ].take(1).toList()..addAll(brandTotals.entries.toList()..sort((a,b)=>a.key.compareTo(b.key)).map((e)=>ListTile(dense:true,title:Text(e.key),trailing:Text(e.value.toStringAsFixed(0))))))));
+     ...brandRows.map((e)=>ListTile(dense:true,title:Text(e.key),trailing:Text(e.value.toStringAsFixed(0)))),
+    ])));
     return c.maxWidth<680?Column(children:[p,const SizedBox(height:10),b]):Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:p),const SizedBox(width:10),Expanded(child:b)]);
    }),
    const SizedBox(height:14),
