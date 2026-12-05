@@ -1628,8 +1628,8 @@ class _BusinessHomeState extends State<BusinessHome> {
    if(isDaily&&!_showDailyOrders)_dailyOrderSummary(allData),
    if(module=='Returns & RTO')_returnsBrandDateSummary(allData),
    if(isDaily&&_showDailyOrders&&(_dailyPlatformFilter!=null||_dailyDateFilter!=null))Padding(padding:const EdgeInsets.only(top:8),child:Wrap(spacing:8,children:[if(_dailyPlatformFilter!=null)Chip(label:Text('Platform: $_dailyPlatformFilter'),onDeleted:()=>setState(()=>_dailyPlatformFilter=null)),if(_dailyDateFilter!=null)Chip(label:Text('Date: $_dailyDateFilter'),onDeleted:()=>setState(()=>_dailyDateFilter=null)),TextButton(onPressed:()=>setState(()=>{_dailyPlatformFilter=null,_dailyDateFilter=null}),child:const Text('Clear filters'))])),
-   if(isDaily)...[
-    const SizedBox(height:14),
+   if(!isDaily||_showDailyOrders)...[
+    if(isDaily)const SizedBox(height:14),
     TextField(controller:_dailySearchController, onChanged:(_){setState(()=>_dailyPage=0);},
      decoration:InputDecoration(
       hintText:'Search date, platform, firm, order ID, SKU, brand, customer...',
