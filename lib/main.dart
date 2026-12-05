@@ -1788,7 +1788,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    const SizedBox(height:14),
    Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF111111),borderRadius:BorderRadius.circular(14)),child:Row(children:[const Icon(Icons.calendar_month,color:Color(0xFFFFC84D)),const SizedBox(width:8),const Expanded(child:Text('Day-wise order summary • tap dates to expand',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),Text('${sortedDays.length} days',style:const TextStyle(color:Color(0xFFFFC84D)))])),
    const SizedBox(height:6),
-   SizedBox(height:420,child:ListView(padding:EdgeInsets.zero,children:dateCards)),
+   LayoutBuilder(builder:(context,c)=>SizedBox(height:420,child:SingleChildScrollView(child:Wrap(spacing:10,runSpacing:8,children:dateCards.map((card)=>SizedBox(width:c.maxWidth<600?c.maxWidth:(c.maxWidth-10)/2,child:card)).toList())))),
    const SizedBox(height:8),
    const Text('Shipping label count ane SKU quantity alag alag calculate thay che. Marketplace list data pramane automatic update thay che.',style:TextStyle(color:Colors.black54,fontSize:12))
   ]);
