@@ -1781,7 +1781,6 @@ class _BusinessHomeState extends State<BusinessHome> {
    const SizedBox(height:6),
    SizedBox(height:420,child:ListView(padding:EdgeInsets.zero,children:dateCards)),
    const SizedBox(height:8),
-   const SizedBox(height:8),
    const Text('Shipping label count ane SKU quantity alag alag calculate thay che. Marketplace list data pramane automatic update thay che.',style:TextStyle(color:Colors.black54,fontSize:12))
   ]);
  }
