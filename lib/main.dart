@@ -1617,18 +1617,10 @@ class _BusinessHomeState extends State<BusinessHome> {
      ])))
     ])
    ),
-   if(isDaily)Padding(padding:const EdgeInsets.only(top:12,bottom:10),child:Container(
-    padding:const EdgeInsets.all(5),decoration:BoxDecoration(color:const Color(0xFFE8EAF0),borderRadius:BorderRadius.circular(14)),
-    child:Row(children:[
-     Expanded(child:FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:!_showDailyOrders?const Color(0xFF17233D):Colors.transparent,foregroundColor:!_showDailyOrders?Colors.white:const Color(0xFF17233D),elevation:0),onPressed:()=>setState(()=>_showDailyOrders=false),icon:const Icon(Icons.dashboard_outlined),label:const Text('Summary'))),
-     const SizedBox(width:5),
-     Expanded(child:FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:_showDailyOrders?const Color(0xFF17233D):Colors.transparent,foregroundColor:_showDailyOrders?Colors.white:const Color(0xFF17233D),elevation:0),onPressed:()=>setState(()=>_showDailyOrders=true),icon:const Icon(Icons.list_alt),label:const Text('Order List'))),
-    ]),
-   )),
-   if(isDaily&&!_showDailyOrders)_dailyOrderSummary(allData),
+   if(isDaily)_dailyOrderSummary(allData),
    if(module=='Returns & RTO')_returnsBrandDateSummary(allData),
-   if(isDaily&&_showDailyOrders&&(_dailyPlatformFilter!=null||_dailyDateFilter!=null))Padding(padding:const EdgeInsets.only(top:8),child:Wrap(spacing:8,children:[if(_dailyPlatformFilter!=null)Chip(label:Text('Platform: $_dailyPlatformFilter'),onDeleted:()=>setState(()=>_dailyPlatformFilter=null)),if(_dailyDateFilter!=null)Chip(label:Text('Date: $_dailyDateFilter'),onDeleted:()=>setState(()=>_dailyDateFilter=null)),TextButton(onPressed:()=>setState(()=>{_dailyPlatformFilter=null,_dailyDateFilter=null}),child:const Text('Clear filters'))])),
-   if(!isDaily||_showDailyOrders)...[
+   if(isDaily&&(_dailyPlatformFilter!=null||_dailyDateFilter!=null))Padding(padding:const EdgeInsets.only(top:8),child:Wrap(spacing:8,children:[if(_dailyPlatformFilter!=null)Chip(label:Text('Platform: $_dailyPlatformFilter'),onDeleted:()=>setState(()=>_dailyPlatformFilter=null)),if(_dailyDateFilter!=null)Chip(label:Text('Date: $_dailyDateFilter'),onDeleted:()=>setState(()=>_dailyDateFilter=null)),TextButton(onPressed:()=>setState(()=>{_dailyPlatformFilter=null,_dailyDateFilter=null}),child:const Text('Clear filters'))])),
+   ...[
     if(isDaily)const SizedBox(height:14),
     TextField(controller:_dailySearchController, onChanged:(_){setState(()=>_dailyPage=0);},
      decoration:InputDecoration(
@@ -1692,7 +1684,7 @@ class _BusinessHomeState extends State<BusinessHome> {
     }).toList());
    }),
    ],
-   if(isDaily&&_showDailyOrders&&pageCount>1)Padding(padding:const EdgeInsets.symmetric(vertical:14),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+   if(isDaily&&pageCount>1)Padding(padding:const EdgeInsets.symmetric(vertical:14),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[
     OutlinedButton.icon(onPressed:_dailyPage>0?()=>setState(()=>_dailyPage--):null,icon:const Icon(Icons.chevron_left),label:const Text('Previous')),
     Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Text('Page ${_dailyPage+1} of $pageCount',style:const TextStyle(fontWeight:FontWeight.w600))),
     OutlinedButton.icon(onPressed:_dailyPage<pageCount-1?()=>setState(()=>_dailyPage++):null,icon:const Icon(Icons.chevron_right),label:const Text('Next')),
