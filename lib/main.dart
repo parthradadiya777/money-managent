@@ -1612,19 +1612,97 @@ class _BusinessHomeState extends State<BusinessHome> {
  }
 
  Widget _dailyOrderSummary(List<Map> data) {
-  final byPlatform=<String,num>{}; final byDay=<String,Map<String,Map<String,num>>>{}; final labels=<String>{};
-  for(final row in data){final platform='${row['Platform']??'Unknown'}'.trim();final brand='${row['Brand']??'Unassigned'}'.trim().isEmpty?'Unassigned':'${row['Brand']??'Unassigned'}'.trim();final date='${row['Date']??'Not detected'}'.trim();final labelId='${row['Label ID']??''}'.trim();if(labelId.isNotEmpty)labels.add(labelId);final qty=num.tryParse('${row['Orders Qty']??1}')??1;byPlatform[platform]=(byPlatform[platform]??0)+qty;final brands=byDay.putIfAbsent(date,()=>{}).putIfAbsent(platform,()=>{});brands[brand]=(brands[brand]??0)+qty;}
-  final sortedDays=byDay.keys.toList()..sort((a,b)=>b.compareTo(a));final brandTotals=<String,num>{};for(final row in data){final b='${row['Brand']??'Unassigned'}'.trim();final q=num.tryParse('${row['Orders Qty']??1}')??1;brandTotals[b]=(brandTotals[b]??0)+q;}
+  final byPlatform=<String,Map<String,dynamic>>{};
+  final byDay=<String,Map<String,Map<String,dynamic>>>{};
+  final allLabels=<String>{};
+  final brandTotals=<String,num>{};
+  String dayKey(Map row) {
+   final parsed=parseAccountingDate(row);
+   if(parsed==null)return 'Not detected';
+   return '${parsed.year.toString().padLeft(4,'0')}-${parsed.month.toString().padLeft(2,'0')}-${parsed.day.toString().padLeft(2,'0')}';
+  }
+  String platformName(Map row) {
+   final value='${row['Platform']??''}'.trim();
+   return value.isEmpty?'Unknown':value;
+  }
+  String brandName(Map row) {
+   final value='${row['Brand']??''}'.trim();
+   return value.isEmpty?'Unassigned':value;
+  }
+  String labelKey(Map row) {
+   final id='${row['Label ID']??''}'.trim();
+   if(id.isNotEmpty)return id;
+   final awb='${row['AWB / Tracking No.']??''}'.trim();
+   if(awb.isNotEmpty)return '${platformName(row)}-$awb';
+   final order='${row['Order ID']??''}'.trim();
+   if(order.isNotEmpty)return '${platformName(row)}-$order';
+   return '';
+  }
+  num quantity(Map row)=>num.tryParse('${row['Orders Qty']??1}'.replaceAll(',','').trim())??1;
+  for(final row in data) {
+   final platform=platformName(row),day=dayKey(row),label=labelKey(row),qty=quantity(row);
+   final p=byPlatform.putIfAbsent(platform,()=>{'labels':<String>{},'qty':0});
+   if(label.isNotEmpty)(p['labels'] as Set<String>).add(label);
+   p['qty']=(p['qty'] as num)+qty;
+   final d=byDay.putIfAbsent(day,()=>{});
+   final dp=d.putIfAbsent(platform,()=>{'labels':<String>{},'qty':0,'brands':<String,num>{}});
+   if(label.isNotEmpty)(dp['labels'] as Set<String>).add(label);
+   dp['qty']=(dp['qty'] as num)+qty;
+   final brand=brandName(row);
+   final brands=dp['brands'] as Map<String,num>;
+   brands[brand]=(brands[brand]??0)+qty;
+   brandTotals[brand]=(brandTotals[brand]??0)+qty;
+   if(label.isNotEmpty)allLabels.add(label);
+  }
+  final sortedDays=byDay.keys.toList()..sort((a,b)=>b.compareTo(a));
+  final sortedPlatforms=byPlatform.keys.toList()..sort();
+  final selectedDay=_dailyDateFilter;
   return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-   Wrap(spacing:10,runSpacing:10,children:[_metric('Shipping Labels',labels.length,Icons.local_shipping,const Color(0xFFD6A52A),false),_metric('SKU Lines',data.length,Icons.inventory_2,const Color(0xFF333333),false)]),
+   Wrap(spacing:10,runSpacing:10,children:[
+    _metric('Shipping Labels',allLabels.length,Icons.local_shipping,const Color(0xFFD6A52A),false),
+    _metric('Total Quantity',data.fold<num>(0,(v,r)=>v+quantity(r)),Icons.inventory_2,const Color(0xFF333333),false),
+   ]),
    const SizedBox(height:10),
-   LayoutBuilder(builder:(context,c){final p=Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Platform-wise order quantity • tap to filter',style:TextStyle(fontWeight:FontWeight.bold)),...byPlatform.entries.map((e)=>ListTile(dense:true,title:Text(e.key),trailing:Text(e.value.toStringAsFixed(0)),onTap:()=>setState(()=>_dailyPlatformFilter=_dailyPlatformFilter==e.key?null:e.key)))])));final b=Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Brand-wise order quantity',style:TextStyle(fontWeight:FontWeight.bold)),...brandTotals.entries.map((e)=>ListTile(dense:true,title:Text(e.key),trailing:Text(e.value.toStringAsFixed(0))))])));return c.maxWidth<680?Column(children:[p,const SizedBox(height:10),b]):Row(children:[Expanded(child:p),const SizedBox(width:10),Expanded(child:b)]);}),
+   LayoutBuilder(builder:(context,c){
+    final p=Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+     const Text('Marketplace-wise totals',style:TextStyle(fontWeight:FontWeight.bold)),
+     ...sortedPlatforms.map((name){
+      final value=byPlatform[name]!;
+      final labels=(value['labels'] as Set<String>).length;
+      final qty=value['qty'] as num;
+      return ListTile(dense:true,title:Text(name),subtitle:Text('$labels shipping labels'),trailing:Text('Qty ${qty.toStringAsFixed(0)}',style:const TextStyle(fontWeight:FontWeight.w700)),onTap:()=>setState(()=>_dailyPlatformFilter=_dailyPlatformFilter==name?null:name));
+     }),
+    ])));
+    final b=Card(color:Colors.white,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+     const Text('Brand-wise quantity',style:TextStyle(fontWeight:FontWeight.bold)),
+     ...brandTotals.entries.toList()..sort((a,b)=>a.key.compareTo(b.key)),
+    ].take(1).toList()..addAll(brandTotals.entries.toList()..sort((a,b)=>a.key.compareTo(b.key)).map((e)=>ListTile(dense:true,title:Text(e.key),trailing:Text(e.value.toStringAsFixed(0))))))));
+    return c.maxWidth<680?Column(children:[p,const SizedBox(height:10),b]):Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:p),const SizedBox(width:10),Expanded(child:b)]);
+   }),
    const SizedBox(height:14),
    Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF111111),borderRadius:BorderRadius.circular(14)),child:Row(children:[const Icon(Icons.calendar_month,color:Color(0xFFFFC84D)),const SizedBox(width:8),const Expanded(child:Text('Day-wise order summary • tap date',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),Text('${sortedDays.length} days',style:const TextStyle(color:Color(0xFFFFC84D)))])),
-   ...sortedDays.map((day){final platforms=byDay[day]!;final total=platforms.values.fold<num>(0,(a,b)=>a+b.values.fold<num>(0,(x,y)=>x+y));final selected=_dailyDateFilter==day;return Card(color:Colors.white,child:Column(children:[ListTile(onTap:()=>setState(()=>_dailyDateFilter=selected?null:day),leading:const Icon(Icons.calendar_today,color:Color(0xFF9B7417)),title:Text(day,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:const Text('Tap to filter this date'),trailing:Text('${total.toStringAsFixed(0)} orders')),if(selected||_dailyDateFilter==null) ...platforms.entries.map((pe){final qty=pe.value.values.fold<num>(0,(a,b)=>a+b);return ExpansionTile(dense:true,title:Text(pe.key),trailing:Text('${qty.toStringAsFixed(0)} orders'),children:pe.value.entries.map((be)=>ListTile(dense:true,title:Text(be.key),trailing:Text(be.value.toStringAsFixed(0)))).toList());})]));}),
-   const SizedBox(height:8),const Text('Brand quantity is shown under each date and marketplace. Tap a date or platform to filter the order list.',style:TextStyle(color:Colors.black54,fontSize:12))
+   ...sortedDays.map((day){
+    final platformData=byDay[day]!;
+    final totalLabels=platformData.values.fold<int>(0,(sum,v)=>sum+(v['labels'] as Set<String>).length);
+    final totalQty=platformData.values.fold<num>(0,(sum,v)=>sum+(v['qty'] as num));
+    final selected=selectedDay==day;
+    final visiblePlatforms=_dailyPlatformFilter==null?platformData.keys.toList():(platformData.containsKey(_dailyPlatformFilter)?[_dailyPlatformFilter!]:<String>[]);
+    return Card(color:Colors.white,child:Column(children:[
+     ListTile(onTap:()=>setState(()=>_dailyDateFilter=selected?null:day),leading:const Icon(Icons.calendar_today,color:Color(0xFF9B7417)),title:Text(day,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('$totalLabels shipping labels • Qty ${totalQty.toStringAsFixed(0)}'),trailing:const Icon(Icons.chevron_right)),
+     if(selected||selectedDay==null) ...visiblePlatforms.map((name){
+      final value=platformData[name]!;
+      final labels=(value['labels'] as Set<String>).length;
+      final qty=value['qty'] as num;
+      final brands=value['brands'] as Map<String,num>;
+      return ExpansionTile(dense:true,title:Text(name),subtitle:Text('$labels shipping labels'),trailing:Text('Qty ${qty.toStringAsFixed(0)}'),children:brands.entries.map((e)=>ListTile(dense:true,title:Text(e.key),trailing:Text('Qty ${e.value.toStringAsFixed(0)}'))).toList());
+     }),
+    ]));
+   }),
+   const SizedBox(height:8),
+   const Text('Shipping label count ane SKU quantity alag alag calculate thay che. Marketplace list data pramane automatic update thay che.',style:TextStyle(color:Colors.black54,fontSize:12))
   ]);
  }
+
  Future<void> _importShippingPdf({PlatformFile? droppedFile}) async {
   if(_pdfImporting)return;
   String platform='Myntra';
