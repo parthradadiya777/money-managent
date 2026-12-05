@@ -1649,7 +1649,8 @@ class _BusinessHomeState extends State<BusinessHome> {
      FilledButton.icon(onPressed:_selectedDailyOrderIds.isEmpty?null:()=>_deleteSelectedDailyOrders(allData.where((r)=>_selectedDailyOrderIds.contains('${r['_syncId']}')).toList()),style:FilledButton.styleFrom(backgroundColor:Colors.red),icon:const Icon(Icons.delete_sweep_outlined),label:Text('Delete Selected (${_selectedDailyOrderIds.length})')),
     ])),
    ],
-   if(!isDaily||_showDailyOrders)...[\n   if(filtered.isEmpty)Container(padding:const EdgeInsets.all(32),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16)),child:Column(children:[
+   if(!isDaily||_showDailyOrders)...[
+   if(filtered.isEmpty)Container(padding:const EdgeInsets.all(32),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16)),child:Column(children:[
     const Icon(Icons.inbox_outlined,size:42,color:Colors.black38),const SizedBox(height:10),
     Text(isDaily&&query.isNotEmpty?'No matching orders':'No records yet',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
     const SizedBox(height:5),const Text('Try another search or add a record.',style:TextStyle(color:Colors.black54)),
