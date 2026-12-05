@@ -79,7 +79,7 @@ class MeeshoLabelParser {
         final pincode = _first(RegExp(r'\b[1-9]\d{5}\b'), customerBlock);
 
         final firm = _first(
-          RegExp(r'If undelivered,\s*return to:\s*(?:\\r?\\n)?\\s*([^\\r\\n]+)', caseSensitive: false),
+          RegExp(r'If undelivered,\s*return to:\s*([A-Za-z][A-Za-z0-9 &.-]*)', caseSensitive: false),
           pageText,
         );
         final orderId = _first(
