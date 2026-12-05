@@ -111,7 +111,7 @@ const platforms = ['Meesho', 'Myntra', 'Flipkart', 'Amazon', 'AJIO'];
 const modules = ['Dashboard','Daily Orders','Returns & RTO','Vendor Payments','Bank Received','Expenses','Financial Reports','Vendor Payment Transactions','Opening Balances'];
 const Map<String,List<String>> fields = {
  'Daily Orders':['Date','Platform','Firm / Account','Order ID','SKU / Product','Brand','Size','Color','Orders Qty','Gross Order Value','Delivered Qty','Delivered Sales','Commission / Fees','Shipping Fees','Other Deductions','Courier','AWB / Tracking No.','Customer','Pincode','Source PDF','PDF Page'],
- 'Returns & RTO':['Date','Platform','RTO / Return','Details'],
+ 'Returns & RTO':['Date','Platform','RTO / Return','Details','Brand'],
  'Vendor Payments':['Month','Firm Name','Vendor Name','Opening Balance','New Amount','Closing Balance','Amount Paid','Payment Date','Payment Mode','Notes'],
  'Bank Received':['Date','Platform','Account Name','Amount','Details','Brand'],
  'Expenses':['Date','Payment Account','Expense','Details','Payment Mode'],
@@ -643,6 +643,7 @@ class _BusinessHomeState extends State<BusinessHome> {
  final Box box=Hive.box(activeHiveBoxName);
  final TextEditingController _dailySearchController=TextEditingController();
  int _dailyPage=0;
+ final Set<String> _selectedDailyOrderIds=<String>{};
  String? _dailyPlatformFilter;
  String? _dailyDateFilter;
  static const int _dailyPageSize=100;
@@ -938,12 +939,13 @@ class _BusinessHomeState extends State<BusinessHome> {
   DateTime _periodEndExclusive(){final start=_periodStart();return selectedMonth==0?DateTime(start.year+1,4,1):DateTime(start.year,start.month+1,1);}
   bool _beforePeriod(Map row){final d=_dateOf(row);return d!=null&&d.isBefore(_periodStart());}
   num _cashOpeningBalance()=>calculateOpeningCashBalance(
-   openingBalances:rows('Opening Balances'),
-   bankReceipts:rows('Bank Received'),
-   vendorPayments:rows('Vendor Payment Transactions'),
-   expenses:rows('Expenses'),
-   periodStart:_periodStart(),
+   openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),
+   vendorPayments:rows('Vendor Payment Transactions'),expenses:rows('Expenses'),periodStart:_periodStart(),
   );
+ num _bankAvailableBalance()=>calculateAccountLedgers(
+   openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),vendorPayments:rows('Vendor Payment Transactions'),expenses:rows('Expenses'),
+   periodStart:_periodStart(),periodEndExclusive:_periodEndExclusive(),
+  ).fold<num>(0,(total,ledger)=>total+(ledger['Closing Balance'] as num));
   num _returnQty(List<Map> data,String type)=>data.where((r)=>'${r['RTO / Return']??''}'.toLowerCase()==type.toLowerCase()).fold<num>(0,(v,r)=>v+(num.tryParse('${r['Details']??0}'.replaceAll(',',''))??0));
   Widget _financialReportsPage(){
    final o=_periodRows('Daily Orders'),ret=_periodRows('Returns & RTO'),v=_periodRows('Vendor Payments'),b=_periodRows('Bank Received'),e=_periodRows('Expenses'),p=_periodRows('Vendor Payment Transactions');
@@ -1430,6 +1432,7 @@ class _BusinessHomeState extends State<BusinessHome> {
       metricLink('Vendor Payments Made',_total(paymentRows,'Amount'),Icons.payments,const Color(0xFF8A5BD1),true,7),
       metricLink('Bank Received',bankReceived,Icons.account_balance,const Color(0xFF16865B),true,4),
       metricLink('Bank Debit',expenseTotal,Icons.receipt_long,const Color(0xFFDA8B25),true,5),
+      metricLink('Available Bank Balance',_bankAvailableBalance(),Icons.account_balance_wallet_outlined,const Color(0xFF16865B),true,4),
      ];
      return GridView.count(crossAxisCount:count,shrinkWrap:true,childAspectRatio:c.maxWidth/count/cardHeight,mainAxisSpacing:9,crossAxisSpacing:9,physics:const NeverScrollableScrollPhysics(),children:cards);
     }),
@@ -1478,6 +1481,54 @@ class _BusinessHomeState extends State<BusinessHome> {
    ]))
   ])));
  Widget _action(String label,IconData icon,int page)=>OutlinedButton.icon(onPressed:()=>setState(()=>selected=page),icon:Icon(icon,size:17),label:Text(label));
+
+ Widget _returnsBrandDateSummary(List<Map> data){
+  final grouped=<String,Map<String,num>>{};
+  for(final row in data){
+   final date='\${row['Date']??'Not dated'}'.trim(),brand='\${row['Brand']??'Unassigned'}'.trim();
+   final type='\${row['RTO / Return']??''}'.toUpperCase();
+   final qty=num.tryParse('\${row['Details']??0}'.replaceAll(',',''))??0;
+   final key='$date|$brand';grouped.putIfAbsent(key,()=>{'Return':0,'RTO':0,'Total':0});
+   if(type=='RETURN')grouped[key]!['Return']=(grouped[key]!['Return']??0)+qty;
+   if(type=='RTO')grouped[key]!['RTO']=(grouped[key]!['RTO']??0)+qty;
+   grouped[key]!['Total']=(grouped[key]!['Total']??0)+qty;
+  }
+  final entries=grouped.entries.toList()..sort((a,b)=>b.key.compareTo(a.key));
+  final totalReturn=data.where((r)=>'\${r['RTO / Return']??''}'.toLowerCase()=='return').fold<num>(0,(v,r)=>v+(num.tryParse('\${r['Details']??0}'.replaceAll(',',''))??0));
+  final totalRto=data.where((r)=>'\${r['RTO / Return']??''}'.toLowerCase()=='rto').fold<num>(0,(v,r)=>v+(num.tryParse('\${r['Details']??0}'.replaceAll(',',''))??0));
+  return Card(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:const BorderSide(color:Color(0xFFE8E3D8))),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   const Text('Date-wise & Brand-wise Summary',style:TextStyle(fontWeight:FontWeight.bold,fontSize:14,color:Color(0xFF17233D))),
+   const SizedBox(height:8),
+   Row(children:[Expanded(child:Text('Total Return: \${totalReturn.toStringAsFixed(0)}',style:const TextStyle(color:Color(0xFFD65A5A),fontWeight:FontWeight.w600))),Expanded(child:Text('Total RTO: \${totalRto.toStringAsFixed(0)}',style:const TextStyle(color:Color(0xFFB76A3C),fontWeight:FontWeight.w600)))]),
+   const Divider(height:20),
+   if(entries.isEmpty)const Text('No return / RTO entries for this period.',style:TextStyle(color:Colors.black54,fontSize:12))
+   else SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
+    headingRowHeight:38,dataRowMinHeight:38,dataRowMaxHeight:48,columnSpacing:24,
+    columns:const [DataColumn(label:Text('Date')),DataColumn(label:Text('Brand')),DataColumn(label:Text('Return')),DataColumn(label:Text('RTO')),DataColumn(label:Text('Total'))],
+    rows:entries.map((entry){final parts=entry.key.split('|');final v=entry.value;return DataRow(cells:[
+     DataCell(Text(parts.first)),DataCell(Text(parts.length>1?parts[1]:'Unassigned',style:const TextStyle(fontWeight:FontWeight.w600))),
+     DataCell(Text('\${(v['Return']??0).toStringAsFixed(0)}')),DataCell(Text('\${(v['RTO']??0).toStringAsFixed(0)}')),
+     DataCell(Text('\${(v['Total']??0).toStringAsFixed(0)}',style:const TextStyle(fontWeight:FontWeight.bold))),
+    ]);}).toList(),
+   ))),
+  ])));
+ }
+ Future<void> _deleteSelectedDailyOrders(List<Map> selectedRows) async {
+  if(selectedRows.isEmpty)return;
+  final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+   title:const Text('Delete selected orders?'),
+   content:Text('Permanently delete \${selectedRows.length} selected SKU records?'),
+   actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),style:FilledButton.styleFrom(backgroundColor:Colors.red),child:const Text('Delete'))],
+  ));
+  if(ok!=true)return;
+  final ids=selectedRows.map((r)=>'\${r['_syncId']??''}').where((id)=>id.isNotEmpty).toSet();
+  final list=rows('Daily Orders');list.removeWhere((r)=>ids.contains('\${r['_syncId']??''}'));
+  await saveRows('Daily Orders',list);
+  final token=box.get('cloudToken') as String?;
+  if(token!=null&&CloudSyncService.configured){for(final id in ids){try{await CloudSyncService(token:token).deleteRecord(id);}catch(_){}}}
+  if(mounted)setState(()=>_selectedDailyOrderIds.clear());
+  if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('\${ids.length} selected SKU records deleted.')));
+ }
 
  Widget _modulePage(String module){
   final allData=_periodRows(module),cols=fields[module]??[];
@@ -1551,6 +1602,7 @@ class _BusinessHomeState extends State<BusinessHome> {
     ])
    ),
    if(isDaily)_dailyOrderSummary(allData),
+   if(module=='Returns & RTO')_returnsBrandDateSummary(allData),
    if(isDaily&&(_dailyPlatformFilter!=null||_dailyDateFilter!=null))Padding(padding:const EdgeInsets.only(top:8),child:Wrap(spacing:8,children:[if(_dailyPlatformFilter!=null)Chip(label:Text('Platform: $_dailyPlatformFilter'),onDeleted:()=>setState(()=>_dailyPlatformFilter=null)),if(_dailyDateFilter!=null)Chip(label:Text('Date: $_dailyDateFilter'),onDeleted:()=>setState(()=>_dailyDateFilter=null)),TextButton(onPressed:()=>setState(()=>{_dailyPlatformFilter=null,_dailyDateFilter=null}),child:const Text('Clear filters'))])),
    if(isDaily)...[
     const SizedBox(height:14),
@@ -1568,6 +1620,10 @@ class _BusinessHomeState extends State<BusinessHome> {
      Expanded(child:Text('${filtered.length} records found • Showing ${filtered.isEmpty?0:startIndex+1}-${(startIndex+visible.length)}',style:const TextStyle(color:Colors.black54,fontSize:12))),
      const Text('100 per page',style:TextStyle(color:Color(0xFF8A6818),fontSize:12,fontWeight:FontWeight.w600)),
     ]),
+    if(isDaily)Padding(padding:const EdgeInsets.only(top:10),child:Wrap(spacing:8,runSpacing:8,children:[
+     OutlinedButton.icon(onPressed:filtered.isEmpty?null:(){setState((){if(filtered.every((r)=>_selectedDailyOrderIds.contains('\${r['_syncId']}'))){for(final r in filtered){_selectedDailyOrderIds.remove('\${r['_syncId']}');}}else{for(final r in filtered){final id='\${r['_syncId']??''}';if(id.isNotEmpty)_selectedDailyOrderIds.add(id);}}});},icon:const Icon(Icons.select_all),label:Text(filtered.isNotEmpty&&filtered.every((r)=>_selectedDailyOrderIds.contains('\${r['_syncId']}'))?'Unselect All':'Select All')),
+     FilledButton.icon(onPressed:_selectedDailyOrderIds.isEmpty?null:()=>_deleteSelectedDailyOrders(allData.where((r)=>_selectedDailyOrderIds.contains('\${r['_syncId']}')).toList()),style:FilledButton.styleFrom(backgroundColor:Colors.red),icon:const Icon(Icons.delete_sweep_outlined),label:Text('Delete Selected (\${_selectedDailyOrderIds.length})')),
+    ])),
    ],
    if(filtered.isEmpty)Container(padding:const EdgeInsets.all(32),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16)),child:Column(children:[
     const Icon(Icons.inbox_outlined,size:42,color:Colors.black38),const SizedBox(height:10),
@@ -1593,6 +1649,7 @@ class _BusinessHomeState extends State<BusinessHome> {
         )),
         const Divider(height:14),
         Row(children:[
+         if(isDaily)Checkbox(value:_selectedDailyOrderIds.contains('${row['_syncId']}'),onChanged:(v)=>setState((){final id='${row['_syncId']??''}';if(v==true){_selectedDailyOrderIds.add(id);}else{_selectedDailyOrderIds.remove(id);}})),
          if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
          const Spacer(),
          IconButton(tooltip:'Edit record',visualDensity:VisualDensity.compact,icon:const Icon(Icons.edit_outlined,color:Color(0xFF2457C5)),onPressed:()=>_editRecord(module,idx)),
@@ -1603,10 +1660,11 @@ class _BusinessHomeState extends State<BusinessHome> {
      }).toList());
     }
     return Card(color:Colors.white,elevation:0,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
-     columns:[...cols.take(6).map((col)=>DataColumn(label:Text(col,style:const TextStyle(fontWeight:FontWeight.bold)))),const DataColumn(label:Text('Action'))],
+     columns:[if(isDaily)const DataColumn(label:Text('Select')), ...cols.take(6).map((col)=>DataColumn(label:Text(col,style:const TextStyle(fontWeight:FontWeight.bold)))),const DataColumn(label:Text('Action'))],
      rows:visible.map((row){
       final idx=allData.indexOf(row);
       return DataRow(cells:[
+       if(isDaily)DataCell(Checkbox(value:_selectedDailyOrderIds.contains('${row['_syncId']}'),onChanged:(v)=>setState((){final id='${row['_syncId']??''}';if(v==true){_selectedDailyOrderIds.add(id);}else{_selectedDailyOrderIds.remove(id);}}))),
        ...cols.take(6).map((col)=>DataCell(Text('${row[col]??''}',maxLines:1,overflow:TextOverflow.ellipsis))),
        DataCell(Row(mainAxisSize:MainAxisSize.min,children:[
         if(module=='Vendor Payments')TextButton.icon(onPressed:()=>_recordVendorPayment(idx),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('Pay')),
@@ -1884,9 +1942,9 @@ class _BusinessHomeState extends State<BusinessHome> {
   for(final f in fields[module]??[])controllers[f]=TextEditingController();
   for(final f in ['Date','Purchase Date','Payment Date','Settlement Date']){if(controllers.containsKey(f))controllers[f]!.text=DateTime.now().toIso8601String().substring(0,10);}
   if((module=='Vendor Payments'||module=='Vendor Payment Transactions')&&controllers.containsKey('Month')){final now=DateTime.now();controllers['Month']!.text='${now.year}-${now.month.toString().padLeft(2,'0')}';if(controllers.containsKey('Payment Date'))controllers['Payment Date']!.text=now.toIso8601String().substring(0,10);}
-  if(controllers.containsKey('Platform'))controllers['Platform']!.text=module=='Returns & RTO'?'Meesho':'Myntra';
+  if(controllers.containsKey('Platform') && module!='Returns & RTO')controllers['Platform']!.text='Myntra';
   if(module=='Opening Balances' && controllers.containsKey('Account Type'))controllers['Account Type']!.text='Bank';
-  if(controllers.containsKey('Brand'))controllers['Brand']!.text='JIPROSTORE';
+  if(controllers.containsKey('Brand') && module!='Returns & RTO')controllers['Brand']!.text='JIPROSTORE';
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>Dialog(
    backgroundColor:const Color(0xFFF9F7F1),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),
    child:SizedBox(width:MediaQuery.of(ctx).size.width*.9,height:MediaQuery.of(ctx).size.height*.78,child:Padding(padding:const EdgeInsets.all(22),child:Column(mainAxisSize:MainAxisSize.max,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -1937,6 +1995,14 @@ class _BusinessHomeState extends State<BusinessHome> {
  List<String> _optionsFor(String module, String field) {
   final normalized = field.toLowerCase();
   if (normalized == 'platform') return _platformNames();
+  if(normalized=='brand'){
+   final names=<String>{};
+   for(final moduleName in ['Daily Orders','Returns & RTO','Masters'])for(final row in rows(moduleName)){
+    final value='${row['Brand']??''}'.trim();if(value.isNotEmpty)names.add(value);
+    if(moduleName=='Masters'&&'${row['Record Type']??''}'.toLowerCase()=='brand'){final n='${row['Name']??''}'.trim();if(n.isNotEmpty)names.add(n);}
+   }
+   return names.toList()..sort();
+  }
   if (normalized == 'vendor name' || normalized == 'vendor') {
     return rows('Vendor Payments').map((r) => '${r['Vendor Name'] ?? ''}'.trim()).where((v) => v.isNotEmpty).toSet().toList();
   }
@@ -1972,9 +2038,9 @@ class _BusinessHomeState extends State<BusinessHome> {
    return Padding(padding:const EdgeInsets.only(bottom:12),child:InkWell(
     onTap:()async{
      final now=DateTime.now();
-     final initial=selectedDate??now;
+     final initial=DateTime.tryParse(controller.text.trim())??now;
      final picked=await showDatePicker(context:context,initialDate:initial,firstDate:DateTime(2000),lastDate:DateTime(2100),builder:(ctx,child)=>Theme(data:Theme.of(ctx).copyWith(colorScheme:const ColorScheme.light(primary:Color(0xFFD6A52A),onPrimary:Colors.black)),child:child!));
-     if(picked!=null){controller.text='${picked.year.toString().padLeft(4,'0')}-${picked.month.toString().padLeft(2,'0')}-${picked.day.toString().padLeft(2,'0')}';if(mounted)setState((){});}
+     if(picked!=null){selectedDate=picked;controller.text='${picked.year.toString().padLeft(4,'0')}-${picked.month.toString().padLeft(2,'0')}-${picked.day.toString().padLeft(2,'0')}';if(mounted)setState((){});}
     },
     child:InputDecorator(decoration:InputDecoration(labelText:field,prefixIcon:const Icon(Icons.calendar_month_rounded),suffixIcon:const Icon(Icons.arrow_drop_down)),child:Text(controller.text.isEmpty?'Choose $field':controller.text,style:TextStyle(color:controller.text.isEmpty?Colors.black45:Colors.black87))),
    ));
