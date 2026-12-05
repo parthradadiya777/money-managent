@@ -1961,7 +1961,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   final list=rows(module);
   final targetId=targetRow['_syncId']?.toString();
   final index=targetId==null
-    ? list.indexWhere((item)=>mapEquals(item,targetRow))
+    ? list.indexWhere((item)=>targetRow.entries.every((entry)=>item[entry.key]==entry.value) && item.length==targetRow.length)
     : list.indexWhere((item)=>item['_syncId']?.toString()==targetId);
   if(index<0) {
    if(mounted) ScaffoldMessenger.of(context).showSnackBar(
