@@ -942,10 +942,11 @@ class _BusinessHomeState extends State<BusinessHome> {
    openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),
    vendorPayments:rows('Vendor Payment Transactions'),expenses:rows('Expenses'),periodStart:_periodStart(),
   );
- num _bankAvailableBalance()=>calculateAccountLedgers(
-   openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),vendorPayments:rows('Vendor Payment Transactions'),expenses:rows('Expenses'),
-   periodStart:_periodStart(),periodEndExclusive:_periodEndExclusive(),
-  ).fold<num>(0,(total,ledger)=>total+(ledger['Closing Balance'] as num));
+ num _bankAvailableBalance(){
+  final bankNames=rows('Opening Balances').where((r)=>'${r['Account Type']??''}'.toLowerCase()=='bank').map((r)=>'${r['Account Name']??''}'.trim()).where((v)=>v.isNotEmpty).toSet();
+  final ledgers=calculateAccountLedgers(openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),vendorPayments:rows('Vendor Payment Transactions'),expenses:rows('Expenses'),periodStart:_periodStart(),periodEndExclusive:_periodEndExclusive());
+  return ledgers.where((ledger)=>bankNames.isEmpty||bankNames.contains('${ledger['Account Name']}')).fold<num>(0,(total,ledger)=>total+(ledger['Closing Balance'] as num));
+ }
   num _returnQty(List<Map> data,String type)=>data.where((r)=>'${r['RTO / Return']??''}'.toLowerCase()==type.toLowerCase()).fold<num>(0,(v,r)=>v+(num.tryParse('${r['Details']??0}'.replaceAll(',',''))??0));
   Widget _financialReportsPage(){
    final o=_periodRows('Daily Orders'),ret=_periodRows('Returns & RTO'),v=_periodRows('Vendor Payments'),b=_periodRows('Bank Received'),e=_periodRows('Expenses'),p=_periodRows('Vendor Payment Transactions');
@@ -1950,7 +1951,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    child:SizedBox(width:MediaQuery.of(ctx).size.width*.9,height:MediaQuery.of(ctx).size.height*.78,child:Padding(padding:const EdgeInsets.all(22),child:Column(mainAxisSize:MainAxisSize.max,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Row(children:[Container(width:44,height:44,decoration:BoxDecoration(color:const Color(0xFF111111),borderRadius:BorderRadius.circular(13)),child:const Icon(Icons.edit_note_rounded,color:Color(0xFFFFC84D),size:26)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Add ${_moduleTitle(module)}',style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)),Text(module=='Bank Received'?'Record marketplace bank receipt':'Enter $module details below',style:const TextStyle(color:Colors.black54,fontSize:12))]))]),
     const SizedBox(height:16),
-    Expanded(child:SingleChildScrollView(child:Column(children:controllers.entries.map((e)=>Padding(padding:const EdgeInsets.only(bottom:12),child:_formField(module,e.key,e.value))).toList()))),
+    Expanded(child:SingleChildScrollView(child:Column(children:controllers.entries.map((e)=>Padding(padding:const EdgeInsets.only(bottom:12),child:_formField(module,e.key,e.value,controllers:controllers))).toList()))),
     const SizedBox(height:10),
     Row(children:[Expanded(child:TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel'))),const SizedBox(width:8),Expanded(child:FilledButton.icon(onPressed:()=>Navigator.pop(ctx,true),icon:const Icon(Icons.save_rounded),label:const Text('Save Record')))])
    ]))),
@@ -2031,7 +2032,12 @@ class _BusinessHomeState extends State<BusinessHome> {
   if (normalized == 'gst %') return ['0', '5', '12', '18', '28'];
   return const [];
  }
- Widget _formField(String module, String field, TextEditingController controller) {
+ num _carriedOpeningBalanceFor(String accountName){
+  final ledgers=calculateAccountLedgers(openingBalances:rows('Opening Balances'),bankReceipts:rows('Bank Received'),vendorPayments:rows('Vendor Payment Transactions'),expenses:rows('Expenses'),periodStart:_periodStart(),periodEndExclusive:_periodEndExclusive());
+  for(final ledger in ledgers){if('${ledger['Account Name']}'.trim().toLowerCase()==accountName.trim().toLowerCase())return ledger['Opening Balance'] as num;}
+  return 0;
+ }
+ Widget _formField(String module, String field, TextEditingController controller, {Map<String,TextEditingController>? controllers}) {
   if((module=='Vendor Payments' && field=='Payment Date') || ((module=='Expenses' || module=='Returns & RTO' || module=='Bank Received' || module=='Vendor Payment Transactions' || module=='Opening Balances') && field=='Date')){
    DateTime? selectedDate;
    try{selectedDate=DateTime.tryParse(controller.text);}catch(_){}
@@ -2042,7 +2048,7 @@ class _BusinessHomeState extends State<BusinessHome> {
      final picked=await showDatePicker(context:context,initialDate:initial,firstDate:DateTime(2000),lastDate:DateTime(2100),builder:(ctx,child)=>Theme(data:Theme.of(ctx).copyWith(colorScheme:const ColorScheme.light(primary:Color(0xFFD6A52A),onPrimary:Colors.black)),child:child!));
      if(picked!=null){selectedDate=picked;controller.text='${picked.year.toString().padLeft(4,'0')}-${picked.month.toString().padLeft(2,'0')}-${picked.day.toString().padLeft(2,'0')}';if(mounted)setState((){});}
     },
-    child:InputDecorator(decoration:InputDecoration(labelText:field,prefixIcon:const Icon(Icons.calendar_month_rounded),suffixIcon:const Icon(Icons.arrow_drop_down)),child:Text(controller.text.isEmpty?'Choose $field':controller.text,style:TextStyle(color:controller.text.isEmpty?Colors.black45:Colors.black87))),
+    child:InputDecorator(decoration:InputDecoration(labelText:field,prefixIcon:const Icon(Icons.calendar_month_rounded),suffixIcon:const Icon(Icons.arrow_drop_down)),child:ValueListenableBuilder<TextEditingValue>(valueListenable:controller,builder:(context,value,_)=>Text(value.text.isEmpty?'Choose $field':value.text,style:TextStyle(color:value.text.isEmpty?Colors.black45:Colors.black87)))),
    ));
   }
   final options = _optionsFor(module, field);
@@ -2054,7 +2060,7 @@ class _BusinessHomeState extends State<BusinessHome> {
     decoration: InputDecoration(labelText: 'Choose $field (optional)', prefixIcon: const Icon(Icons.arrow_drop_down_circle_outlined)),
     hint: const Text('Select or type below'),
     items: options.map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(),
-    onChanged: (value) { if (value != null) controller.text = value; },
+    onChanged: (value) { if (value != null) { controller.text = value; if(module=='Opening Balances'&&field=='Account Name'&&controllers?['Opening Balance']!=null){controllers!['Opening Balance']!.text=_carriedOpeningBalanceFor(value).toStringAsFixed(2);} } },
    ),
   );
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -2063,7 +2069,8 @@ class _BusinessHomeState extends State<BusinessHome> {
     labelText: options.isEmpty ? field : 'Or enter $field manually',
     hintText: 'Enter $field',
     prefixIcon: _numeric(field) ? const Icon(Icons.numbers) : null,
-   ), keyboardType: _numeric(field) ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text),
+   ), keyboardType: _numeric(field) ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+    onChanged: (value){if(module=='Opening Balances'&&field=='Account Name'&&controllers?['Opening Balance']!=null){controllers!['Opening Balance']!.text=_carriedOpeningBalanceFor(value).toStringAsFixed(2);}}),
   ]);
  }
  bool _numeric(String key)=>['Qty','Value','Sales','Fees','Shipping','Deductions','Amount','Expense','GST %','Credit','Debit','Balance','Paid','Received'].any((v)=>key.toLowerCase().contains(v.toLowerCase()));
@@ -2080,7 +2087,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    content:SizedBox(width:520,child:SingleChildScrollView(child:Column(
     children:controllers.entries.map((e)=>Padding(
      padding:const EdgeInsets.only(bottom:10),
-     child:_formField(module,e.key,e.value),
+     child:_formField(module,e.key,e.value,controllers:controllers),
     )).toList(),
    ))),
    actions:[
