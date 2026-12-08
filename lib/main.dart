@@ -769,6 +769,22 @@ class _BusinessHomeState extends State<BusinessHome> {
     MaterialPageRoute(builder: (_) => const AdminHome()), (route) => false);
  }
  Future<void> _logout() async {
+  final confirmed = await showDialog<bool>(
+   context:context,
+   builder:(ctx)=>AlertDialog(
+    title:const Text('Logout?'),
+    content:const Text('Are you sure you want to logout from Business Manager?'),
+    actions:[
+     TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),
+     FilledButton(
+      style:FilledButton.styleFrom(backgroundColor:const Color(0xFFB3261E)),
+      onPressed:()=>Navigator.pop(ctx,true),
+      child:const Text('Logout'),
+     ),
+    ],
+   ),
+  );
+  if(confirmed!=true)return;
   final authBox = Hive.box(hiveBoxName);
   for (final key in ['cloudToken','cloudAdminToken','cloudImpersonating','cloudTenantId','cloudAdminPartnerName','cloudRole']) {
    await authBox.delete(key);
@@ -911,10 +927,25 @@ class _BusinessHomeState extends State<BusinessHome> {
        ),
       ),
      )),
+     const SizedBox(height:8),
+     const Divider(height:1),
+     const SizedBox(height:8),
+     Material(
+      color:const Color(0xFFFFF1F0),
+      borderRadius:BorderRadius.circular(12),
+      child:ListTile(
+       dense:true,
+       leading:const Icon(Icons.logout_rounded,color:Color(0xFFB3261E)),
+       title:const Text('Logout',style:TextStyle(fontWeight:FontWeight.w700,fontSize:13,color:Color(0xFFB3261E))),
+       trailing:const Icon(Icons.chevron_right_rounded,size:19,color:Color(0xFFB3261E)),
+       onTap:()=>Navigator.pop(c,-1),
+      ),
+     ),
     ]),
    )),
   );
-  if(choice!=null&&mounted)setState(()=>selected=choice);
+  if(choice==-1){if(mounted)await _logout();}
+  else if(choice!=null&&mounted)setState(()=>selected=choice);
  }
 
   List<String> _platformNames() {
