@@ -46,10 +46,10 @@ def _write_admin_log(db: Session, admin_id: UUID, tenant_id: UUID, action: str, 
 
 
 def _activity_email_allowed(user: Principal, action: str, record_id: str) -> bool:
-    # Automated test environments must never send real activity emails.
-    if settings.app_env.lower() in {"test", "testing"}:
+    # Suppress only synthetic CI smoke-test records; keep real user activity emails enabled.
+    if record_id.lower().startswith("smoke-") or user.email.strip().lower().startswith("smoke-"):
         print(
-            "Activity email skipped: test environment; "
+            "Activity email skipped: synthetic smoke-test activity; "
             f"actor={user.email}; action={action}; record_id={record_id}"
         )
         return False
