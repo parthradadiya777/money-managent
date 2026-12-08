@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'login_autofill_stub.dart' if (dart.library.html) 'login_autofill_web.dart' as login_autofill;
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:file_picker/file_picker.dart';
@@ -288,32 +289,12 @@ class _LoginPageState extends State<LoginPage> {
               const SizedBox(height: 4),
               const Text('Business Manager', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
               const SizedBox(height: 24),
-              TextField(
-                controller: email,
-                focusNode: emailFocus,
-                keyboardType: TextInputType.emailAddress,
-                autofillHints: const [AutofillHints.username, AutofillHints.email],
-                textInputAction: TextInputAction.next,
-                autocorrect: false,
-                enableSuggestions: true,
-                onSubmitted: (_) => passwordFocus.requestFocus(),
-                decoration: const InputDecoration(labelText: 'Login ID'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: password,
-                focusNode: passwordFocus,
-                obscureText: obscure,
-                autofillHints: const [AutofillHints.password],
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => busy ? null : submit(),
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  suffixIcon: IconButton(
-                    icon: Icon(obscure ? Icons.visibility : Icons.visibility_off),
-                    onPressed: () => setState(() => obscure = !obscure),
-                  ),
-                ),
+              login_autofill.LoginAutofillFields(
+                email: email,
+                password: password,
+                obscure: obscure,
+                onToggleObscure: () => setState(() => obscure = !obscure),
+                onSubmit: () => busy ? null : submit(),
               ),
               if (error != null) ...[
                 const SizedBox(height: 12),
