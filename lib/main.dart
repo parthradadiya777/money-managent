@@ -238,9 +238,12 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final email = TextEditingController();
   final password = TextEditingController();
+  final emailFocus = FocusNode();
+  final passwordFocus = FocusNode();
   bool busy = false;
   bool obscure = true;
   String? error;
+
   Future<void> submit() async {
     if (email.text.trim().isEmpty || password.text.isEmpty) {
       setState(() => error = 'Please enter your Login ID and password.');
@@ -259,38 +262,80 @@ class _LoginPageState extends State<LoginPage> {
       if (mounted) setState(() => busy = false);
     }
   }
+
   @override
-  void dispose() { email.dispose(); password.dispose(); super.dispose(); }
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    emailFocus.dispose();
+    passwordFocus.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: AutofillGroup(child: Center(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: Card(color: Colors.white, elevation: 1, child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const BrandMark(size: 62), const SizedBox(height: 14),
-            const Text('DIGITECHIFIED', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.4)),
-            const SizedBox(height: 4),
-            const Text('Business Manager', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 24),
-            TextField(controller: email, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username], textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'Login ID')),
-            const SizedBox(height: 12),
-            TextField(controller: password, obscureText: obscure, autofillHints: const [AutofillHints.password], onSubmitted: (_) => busy ? null : submit(), decoration: InputDecoration(labelText: 'Password',
-              suffixIcon: IconButton(icon: Icon(obscure ? Icons.visibility : Icons.visibility_off), onPressed: () => setState(() => obscure = !obscure)))),
-            if (error != null) ...[const SizedBox(height: 12), Text(error!, style: const TextStyle(color: Colors.red))],
-            const SizedBox(height: 18),
-            FilledButton(onPressed: busy ? null : submit, child: Padding(padding: const EdgeInsets.all(12), child: Text(busy ? 'Please wait...' : 'Secure Login'))),
-            const SizedBox(height: 8),
-            const Text('Partner accounts are created by Digitechified Admin.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Colors.black54)),
-          ]),
-        )),
-      ),
-    ))),
+    body: AutofillGroup(
+      onDisposeAction: AutofillContextAction.commit,
+      child: Center(child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Card(color: Colors.white, elevation: 1, child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const BrandMark(size: 62), const SizedBox(height: 14),
+              const Text('DIGITECHIFIED', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.4)),
+              const SizedBox(height: 4),
+              const Text('Business Manager', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 24),
+              TextField(
+                controller: email,
+                focusNode: emailFocus,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.username, AutofillHints.email],
+                textInputAction: TextInputAction.next,
+                autocorrect: false,
+                enableSuggestions: true,
+                onSubmitted: (_) => passwordFocus.requestFocus(),
+                decoration: const InputDecoration(labelText: 'Login ID'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: password,
+                focusNode: passwordFocus,
+                obscureText: obscure,
+                autofillHints: const [AutofillHints.password],
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => busy ? null : submit(),
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  suffixIcon: IconButton(
+                    icon: Icon(obscure ? Icons.visibility : Icons.visibility_off),
+                    onPressed: () => setState(() => obscure = !obscure),
+                  ),
+                ),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 12),
+                Text(error!, style: const TextStyle(color: Colors.red)),
+              ],
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: busy ? null : submit,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(busy ? 'Please wait...' : 'Secure Login'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text('Partner accounts are created by Digitechified Admin.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Colors.black54)),
+            ]),
+          )),
+        ),
+      )),
+    ),
   );
 }
-
 class AdminHome extends StatefulWidget {
   const AdminHome({super.key});
   @override
