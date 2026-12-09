@@ -571,6 +571,18 @@ def admin_audit_logs(limit: int = 100, admin: Principal = Depends(require_admin)
     } for row in rows]}
 
 
+@app.get("/api/records/deleted-ids")
+def list_deleted_record_ids(user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    # ActivityEvent rows are durable tombstones. Keep them even after the live record is removed.
+    rows = db.scalars(
+        select(ActivityEvent.record_id).where(
+            ActivityEvent.tenant_id == user.tenant_id,
+            ActivityEvent.action == "delete",
+        ).distinct()
+    ).all()
+    return {"record_ids": rows}
+
+
 @app.get("/api/records")
 def list_records(module: str | None = None, limit: int = 1000, offset: int = 0, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     safe_limit = max(1, min(limit, 5000))
@@ -591,6 +603,13 @@ def list_activity(limit: int = 100, offset: int = 0, admin: Principal = Depends(
 
 @app.put("/api/records")
 def upsert_record(data: RecordIn, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    deleted = db.scalar(select(ActivityEvent.id).where(
+        ActivityEvent.tenant_id == user.tenant_id,
+        ActivityEvent.record_id == data.record_id,
+        ActivityEvent.action == "delete",
+    ).limit(1))
+    if deleted:
+        raise HTTPException(status_code=409, detail="This record was deleted and cannot be restored by an old sync client.")
     item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == data.record_id))
     action = "update" if item else "create"
     before_data = dict(item.payload) if item else None
@@ -609,6 +628,13 @@ def upsert_record(data: RecordIn, background_tasks: BackgroundTasks, user: Princ
 def batch_upsert(data: RecordBatchIn, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     events = []
     for record in data.records:
+        deleted = db.scalar(select(ActivityEvent.id).where(
+            ActivityEvent.tenant_id == user.tenant_id,
+            ActivityEvent.record_id == record.record_id,
+            ActivityEvent.action == "delete",
+        ).limit(1))
+        if deleted:
+            continue
         item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == record.record_id))
         action = "update" if item else "create"
         before_data = dict(item.payload) if item else None
