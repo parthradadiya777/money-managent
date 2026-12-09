@@ -705,15 +705,23 @@ class _BusinessHomeState extends State<BusinessHome> {
   }
   final api = CloudSyncService(token: token);
   try {
+   // Deletion markers are authoritative: stale devices must never resurrect a deleted record.
+   final deletedIds = await api.fetchDeletedRecordIds();
    final remote = await api.fetchRecords();
+   for (final module in fields.keys) {
+    final local = rows(module);
+    local.removeWhere((item) => deletedIds.contains('${item['_syncId']}'));
+    await box.put(module, local);
+   }
    for (final module in fields.keys) {
     final local = rows(module);
     final localIds = <String>{};
     for (final item in local) {
      item['_syncId'] ??= _newSyncId();
+     if (deletedIds.contains('${item['_syncId']}')) continue;
      localIds.add('${item['_syncId']}');
     }
-    for (final item in remote.where((r) => r['module'] == module)) {
+    for (final item in remote.where((r) => r['module'] == module && !deletedIds.contains('${r['record_id']}'))) {
      final payload = Map<String, dynamic>.from(item['payload'] as Map);
      final id = '${item['record_id']}';
      payload['_syncId'] ??= id;
@@ -723,7 +731,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    }
    for (final module in fields.keys) {
     final local = rows(module);
-    final records = local.map((item) => <String, dynamic>{
+    final records = local.where((item) => !deletedIds.contains('${item['_syncId']}')).map((item) => <String, dynamic>{
      'record_id': '${item['_syncId']}',
      'module': module,
      'payload': item,
