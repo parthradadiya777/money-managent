@@ -1454,18 +1454,46 @@ class _BusinessHomeState extends State<BusinessHome> {
   Widget metricLink(String label,num value,IconData icon,Color color,bool currency,int page)=>
    InkWell(borderRadius:BorderRadius.circular(16),onTap:()=>setState(()=>selected=page),child:_metric(label,value,icon,color,currency));
   Widget recentCard(String title,IconData icon,List<Map> data,int page,String Function(Map) primary,String Function(Map) secondary){
-   return InkWell(borderRadius:BorderRadius.circular(14),onTap:()=>setState(()=>selected=page),child:Container(
-    padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFFE8ECF4))),
-    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-     Row(children:[Icon(icon,size:17,color:const Color(0xFFD6A52A)),const SizedBox(width:7),Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:13))),Text('View all',style:TextStyle(fontSize:10,color:Colors.blue.shade700))]),
-     const SizedBox(height:7),
-     if(data.isEmpty)const Text('No entries yet',style:TextStyle(fontSize:11,color:Colors.black45))
-     else ...data.map((e)=>Padding(padding:const EdgeInsets.only(top:5),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text(primary(e),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600)),
-      Text(secondary(e),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10,color:Colors.black54)),
-     ]))),
-    ]),
-   ));
+   return Material(
+    color:Colors.white,
+    shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:const BorderSide(color:Color(0xFFE8ECF4))),
+    clipBehavior:Clip.antiAlias,
+    child:InkWell(
+     borderRadius:BorderRadius.circular(14),
+     onTap:()=>setState(()=>selected=page),
+     child:Padding(
+      padding:const EdgeInsets.all(12),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+       Row(children:[
+        Icon(icon,size:17,color:const Color(0xFFD6A52A)),
+        const SizedBox(width:7),
+        Expanded(child:Text(title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:13))),
+        Text('View all',style:TextStyle(fontSize:10,color:Colors.blue.shade700)),
+       ]),
+       const SizedBox(height:7),
+       Expanded(
+        child:data.isEmpty
+         ?const Align(alignment:Alignment.topLeft,child:Text('No entries yet',style:TextStyle(fontSize:11,color:Colors.black45)))
+         :ListView.builder(
+          padding:EdgeInsets.zero,
+          physics:const ClampingScrollPhysics(),
+          itemCount:data.length,
+          itemBuilder:(context,index){
+           final e=data[index];
+           return Padding(
+            padding:const EdgeInsets.only(top:5,bottom:3),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+             Text(primary(e),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600)),
+             Text(secondary(e),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10,color:Colors.black54)),
+            ]),
+           );
+          },
+         ),
+       ),
+      ]),
+     ),
+    ),
+   );
   }
   return LayoutBuilder(builder:(context, constraints){
    final compact=constraints.maxHeight<760;
@@ -1529,15 +1557,26 @@ class _BusinessHomeState extends State<BusinessHome> {
       ]))));
      })),
     SizedBox(height:compact?8:12),
-    SizedBox(height:compact?126:142,child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-     SizedBox(width:220,child:recentCard('Returns & RTO',Icons.assignment_return,recentReturns,2,(e)=>'${e['RTO / Return']??'Return'} • ${e['Details']??''}',(e)=>'${e['Date']??''}')),
-     const SizedBox(width:8),
-     SizedBox(width:220,child:recentCard('Bank Received',Icons.account_balance,recentBank,4,(e)=>'${e['Platform']??e['Firm / Account']??'Bank entry'} • ₹${e['Amount']??e['Credit']??e['Bank Received']??0}',(e)=>'${e['Date']??''}')),
-     const SizedBox(width:8),
-     SizedBox(width:220,child:recentCard('Bank Debit',Icons.receipt_long,recentExpenses,5,(e)=>'${e['Expense']??0} • ${e['Details']??''}',(e)=>'${e['Date']??''}')),
-     const SizedBox(width:8),
-     SizedBox(width:220,child:recentCard('Vendor Pending Payment',Icons.payments,recentPayments,7,(e)=>'${e['Vendor Name']??'Vendor'} • ₹${e['Amount']??0}',(e)=>'${e['Date']??''} • ${e['Payment Mode']??''}')),
-    ]))),
+    LayoutBuilder(builder:(context,section){
+     final count=section.maxWidth>1000?4:(section.maxWidth>560?2:1);
+     final cardHeight=compact?136.0:148.0;
+     final itemWidth=(section.maxWidth-(count-1)*8)/count;
+     final cards=[
+      recentCard('Returns & RTO',Icons.assignment_return,recentReturns,2,(e)=>'${e['RTO / Return']??'Return'} • ${e['Details']??''}',(e)=>'${e['Date']??''}'),
+      recentCard('Bank Received',Icons.account_balance,recentBank,4,(e)=>'${e['Platform']??e['Firm / Account']??'Bank entry'} • ₹${e['Amount']??e['Credit']??e['Bank Received']??0}',(e)=>'${e['Date']??''}'),
+      recentCard('Bank Debit',Icons.receipt_long,recentExpenses,5,(e)=>'${e['Expense']??0} • ${e['Details']??''}',(e)=>'${e['Date']??''}'),
+      recentCard('Vendor Pending Payment',Icons.payments,recentPayments,7,(e)=>'${e['Vendor Name']??'Vendor'} • ₹${e['Amount']??0}',(e)=>'${e['Date']??''} • ${e['Payment Mode']??''}'),
+     ];
+     return GridView.count(
+      crossAxisCount:count,
+      shrinkWrap:true,
+      physics:const NeverScrollableScrollPhysics(),
+      crossAxisSpacing:8,
+      mainAxisSpacing:8,
+      childAspectRatio:itemWidth/cardHeight,
+      children:cards,
+     );
+    }),
    ])));
   });
  }
