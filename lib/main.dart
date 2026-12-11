@@ -160,14 +160,18 @@ class _AuthGateState extends State<AuthGate> {
       return;
     }
     try {
+      // Validate every saved session with the API, including Super Admin
+      // impersonation sessions. Password resets invalidate previously issued tokens.
+      final me = await CloudSyncService(token: token).fetchMe();
       if (authBox.get('cloudImpersonating') == true) {
-        final tenantId = '${authBox.get('cloudTenantId') ?? ''}';
-        if (tenantId.isEmpty) throw Exception('Partner session is missing its workspace.');
+        final tenantId = '${me['tenant_id'] ?? authBox.get('cloudTenantId') ?? ''}';
+        if (tenantId.isEmpty || me['impersonating'] != true) {
+          throw Exception('Partner session is no longer valid. Please sign in again.');
+        }
         await _openPartnerBox(tenantId, token);
         if (mounted) setState(() { loading = false; role = 'impersonating'; error = null; });
         return;
       }
-      final me = await CloudSyncService(token: token).fetchMe();
       final accountRole = '${me['role'] ?? 'partner'}';
       if (accountRole == 'super_admin') {
         activeHiveBoxName = hiveBoxName;
@@ -699,7 +703,10 @@ class _BusinessHomeState extends State<BusinessHome> {
  String _newSyncId() => '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0x7fffffff)}';
  Future<void> _syncOnStart() async {
   final token = box.get('cloudToken') as String?;
-  if (!CloudSyncService.configured || token == null || token.isEmpty) return;
+  if (!CloudSyncService.configured || token == null || token.isEmpty) {
+   if (mounted) setState(() => _initialSyncLoading = false);
+   return;
+  }
   final api = CloudSyncService(token: token);
   try {
    // Read server tombstones before merging or uploading any local rows.
@@ -735,6 +742,9 @@ class _BusinessHomeState extends State<BusinessHome> {
    if (mounted) setState(() => _syncMessage = 'Sync pending');
    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text('Cloud sync issue: ${e.toString().replaceFirst('Exception: ', '')}')));
+  } finally {
+   // Never leave the blocking startup overlay visible after a sync failure.
+   if (mounted) setState(() => _initialSyncLoading = false);
   }
  }
  Future<void> _pushModule(String module, List<Map> list) async {
