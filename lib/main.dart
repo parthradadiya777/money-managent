@@ -709,41 +709,58 @@ class _BusinessHomeState extends State<BusinessHome> {
   }
   final api = CloudSyncService(token: token);
   try {
-   // Read server tombstones before merging or uploading any local rows.
-   final deletedIds = await api.fetchDeletedRecordIds();
-   final remote = await api.fetchRecords();
+   // Fetch both cloud indexes concurrently to reduce startup round trips.
+   final results = await Future.wait([
+    api.fetchDeletedRecordIds(),
+    api.fetchRecords(),
+   ]);
+   final deletedIds = results[0] as Set<String>;
+   final remote = results[1] as List<Map<String, dynamic>>;
+   final pendingUploads = <Map<String, dynamic>>[];
+
    for (final module in fields.keys) {
     final local = rows(module);
     local.removeWhere((item) => deletedIds.contains('${item['_syncId'] ?? ''}'));
+    final remoteForModule = <String, Map<String, dynamic>>{
+     for (final item in remote.where((r) => r['module'] == module && !deletedIds.contains('${r['record_id']}')))
+      '${item['record_id']}': Map<String, dynamic>.from(item['payload'] as Map),
+    };
+
     final localIds = <String>{};
     for (final item in local) {
      item['_syncId'] ??= _newSyncId();
-     localIds.add('${item['_syncId']}');
+     final id = '${item['_syncId']}';
+     localIds.add(id);
+     final cloudPayload = remoteForModule[id];
+     // Upload only new or changed records, not the entire database on every launch.
+     if (cloudPayload == null || jsonEncode(item) != jsonEncode(cloudPayload)) {
+      pendingUploads.add({
+       'record_id': id,
+       'module': module,
+       'payload': item,
+      });
+     }
     }
+
     for (final item in remote.where((r) => r['module'] == module && !deletedIds.contains('${r['record_id']}'))) {
-     final payload = Map<String, dynamic>.from(item['payload'] as Map);
      final id = '${item['record_id']}';
-     payload['_syncId'] ??= id;
-     if (!localIds.contains(id)) local.add(payload);
+     if (!localIds.contains(id)) {
+      final payload = Map<String, dynamic>.from(item['payload'] as Map);
+      payload['_syncId'] ??= id;
+      local.add(payload);
+     }
     }
     await box.put(module, local);
    }
-   for (final module in fields.keys) {
-    final local = rows(module);
-    final records = local.where((item) => !deletedIds.contains('${item['_syncId'] ?? ''}')).map((item) => <String, dynamic>{
-     'record_id': '${item['_syncId']}',
-     'module': module,
-     'payload': item,
-    }).toList();
-    await api.upsertRecords(records);
-   }
+
+   // One batched upload replaces separate no-op uploads for every module.
+   if (pendingUploads.isNotEmpty) await api.upsertRecords(pendingUploads);
    if (mounted) setState(() => _syncMessage = 'Cloud synced');
   } catch (e) {
    if (mounted) setState(() => _syncMessage = 'Sync pending');
    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text('Cloud sync issue: ${e.toString().replaceFirst('Exception: ', '')}')));
   } finally {
-   // Never leave the blocking startup overlay visible after a sync failure.
    if (mounted) setState(() => _initialSyncLoading = false);
   }
  }
