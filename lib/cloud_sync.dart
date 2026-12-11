@@ -55,6 +55,15 @@ class CloudSyncService {
     return all;
   }
 
+  Future<Set<String>> fetchDeletedRecordIds() async {
+    final response = await http.get(_uri('/api/records/deleted-ids'), headers: _headers);
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not download deleted record markers');
+    }
+    return (data['record_ids'] as List? ?? []).map((e) => e.toString()).toSet();
+  }
+
   Future<Map<String, dynamic>> fetchMe() async {
     final response = await http.get(_uri('/api/auth/me'), headers: _headers);
     final data = _decode(response);

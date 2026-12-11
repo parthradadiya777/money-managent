@@ -699,21 +699,21 @@ class _BusinessHomeState extends State<BusinessHome> {
  String _newSyncId() => '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0x7fffffff)}';
  Future<void> _syncOnStart() async {
   final token = box.get('cloudToken') as String?;
-  if (!CloudSyncService.configured || token == null || token.isEmpty) {
-   if (mounted) setState(() => _initialSyncLoading = false);
-   return;
-  }
+  if (!CloudSyncService.configured || token == null || token.isEmpty) return;
   final api = CloudSyncService(token: token);
   try {
+   // Read server tombstones before merging or uploading any local rows.
+   final deletedIds = await api.fetchDeletedRecordIds();
    final remote = await api.fetchRecords();
    for (final module in fields.keys) {
     final local = rows(module);
+    local.removeWhere((item) => deletedIds.contains('${item['_syncId'] ?? ''}'));
     final localIds = <String>{};
     for (final item in local) {
      item['_syncId'] ??= _newSyncId();
      localIds.add('${item['_syncId']}');
     }
-    for (final item in remote.where((r) => r['module'] == module)) {
+    for (final item in remote.where((r) => r['module'] == module && !deletedIds.contains('${r['record_id']}'))) {
      final payload = Map<String, dynamic>.from(item['payload'] as Map);
      final id = '${item['record_id']}';
      payload['_syncId'] ??= id;
@@ -723,7 +723,7 @@ class _BusinessHomeState extends State<BusinessHome> {
    }
    for (final module in fields.keys) {
     final local = rows(module);
-    final records = local.map((item) => <String, dynamic>{
+    final records = local.where((item) => !deletedIds.contains('${item['_syncId'] ?? ''}')).map((item) => <String, dynamic>{
      'record_id': '${item['_syncId']}',
      'module': module,
      'payload': item,
@@ -735,8 +735,6 @@ class _BusinessHomeState extends State<BusinessHome> {
    if (mounted) setState(() => _syncMessage = 'Sync pending');
    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text('Cloud sync issue: ${e.toString().replaceFirst('Exception: ', '')}')));
-  } finally {
-   if (mounted) setState(() => _initialSyncLoading = false);
   }
  }
  Future<void> _pushModule(String module, List<Map> list) async {
@@ -2291,16 +2289,20 @@ class _BusinessHomeState extends State<BusinessHome> {
     const SnackBar(content:Text('Record not found. Refresh and try again.')));
    return;
   }
-  final removed=list.removeAt(index);
-  final id=removed['_syncId']?.toString();
-  await saveRows(module,list);
+  final id=list[index]['_syncId']?.toString();
   final token=box.get('cloudToken') as String?;
   if(id!=null && token!=null && CloudSyncService.configured) {
-   try { await CloudSyncService(token:token).deleteRecord(id); } catch (_) {
+   try {
+    // Commit the cloud tombstone before removing the local row.
+    await CloudSyncService(token:token).deleteRecord(id);
+   } catch (e) {
     if(mounted) ScaffoldMessenger.of(context).showSnackBar(
-     const SnackBar(content:Text('Record removed locally; cloud delete will need retry.')));
+     SnackBar(content:Text('Cloud delete failed. Record was kept safe: $e')));
+    return;
    }
   }
+  list.removeAt(index);
+  await box.put(module,list); // Do not upload a full-list snapshot after deletion.
   if(mounted)setState((){});
  }
 
