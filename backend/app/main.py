@@ -648,6 +648,18 @@ def admin_audit_logs(limit: int = 100, admin: Principal = Depends(require_admin)
     } for row in rows]}
 
 
+@app.get("/api/records/deleted-ids")
+def list_deleted_record_ids(user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    # Delete ActivityEvents are durable tombstones. Never resurrect these IDs from stale devices.
+    rows = db.scalars(
+        select(ActivityEvent.record_id).where(
+            ActivityEvent.tenant_id == user.tenant_id,
+            ActivityEvent.action == "delete",
+        ).distinct()
+    ).all()
+    return {"record_ids": rows}
+
+
 @app.get("/api/records")
 def list_records(module: str | None = None, limit: int = 1000, offset: int = 0, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     safe_limit = max(1, min(limit, 5000))
@@ -668,6 +680,13 @@ def list_activity(limit: int = 100, offset: int = 0, admin: Principal = Depends(
 
 @app.put("/api/records")
 def upsert_record(data: RecordIn, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    deleted = db.scalar(select(ActivityEvent.id).where(
+        ActivityEvent.tenant_id == user.tenant_id,
+        ActivityEvent.record_id == data.record_id,
+        ActivityEvent.action == "delete",
+    ).limit(1))
+    if deleted:
+        raise HTTPException(status_code=409, detail="This record was deleted and cannot be restored by an old sync client.")
     item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == data.record_id))
     action = "update" if item else "create"
     before_data = dict(item.payload) if item else None
@@ -686,6 +705,13 @@ def upsert_record(data: RecordIn, background_tasks: BackgroundTasks, user: Princ
 def batch_upsert(data: RecordBatchIn, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     events = []
     for record in data.records:
+        deleted = db.scalar(select(ActivityEvent.id).where(
+            ActivityEvent.tenant_id == user.tenant_id,
+            ActivityEvent.record_id == record.record_id,
+            ActivityEvent.action == "delete",
+        ).limit(1))
+        if deleted:
+            continue
         item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == record.record_id))
         action = "update" if item else "create"
         before_data = dict(item.payload) if item else None
@@ -695,9 +721,9 @@ def batch_upsert(data: RecordBatchIn, background_tasks: BackgroundTasks, user: P
         event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=record.module, record_id=record.record_id, action=action, before_data=before_data, after_data=record.payload)
         db.add(event); events.append(event)
     db.commit()
-    queued_ids = [str(event.id) for event in events if _activity_email_allowed(user, event.action, event.record_id)]
-    if queued_ids: background_tasks.add_task(_send_activity_emails_background, queued_ids)
-    return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": 0, "emails_queued": len(queued_ids)}
+    # Bulk sync can touch many rows without user edits. Keep activity history, but
+    # do not send one notification email per synced record.
+    return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": 0, "emails_queued": 0}
 @app.post("/api/orders/parse-label-pdf")
 async def parse_label_pdf(
     file: UploadFile = File(...),
@@ -773,7 +799,27 @@ async def parse_label_pdf(
 def remove_record(record_id: str, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == record_id))
     if not item:
-        raise HTTPException(status_code=404, detail="Record not found")
+        # Idempotent delete: preserve a tombstone even if the live row is already absent.
+        existing = db.scalar(select(ActivityEvent.id).where(
+            ActivityEvent.tenant_id == user.tenant_id,
+            ActivityEvent.record_id == record_id,
+            ActivityEvent.action == "delete",
+        ).limit(1))
+        if not existing:
+            event = ActivityEvent(
+                tenant_id=user.tenant_id,
+                actor_user_id=user.id,
+                actor_email=user.email,
+                module="",
+                record_id=record_id,
+                action="delete",
+                before_data={},
+                after_data={},
+            )
+            db.add(event)
+            db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action="delete", module="", record_id=record_id))
+            db.commit()
+        return {"ok": True, "already_deleted": True, "activity_logged": False}
     deleted_payload = dict(item.payload or {})
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action="delete", module=item.module, record_id=item.record_id))
     event = ActivityEvent(
