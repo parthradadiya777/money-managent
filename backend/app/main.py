@@ -644,9 +644,10 @@ def batch_upsert(data: RecordBatchIn, background_tasks: BackgroundTasks, user: P
         event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=record.module, record_id=record.record_id, action=action, before_data=before_data, after_data=record.payload)
         db.add(event); events.append(event)
     db.commit()
-    queued_ids = [str(event.id) for event in events if _activity_email_allowed(user, event.action, event.record_id)]
-    if queued_ids: background_tasks.add_task(_send_activity_emails_background, queued_ids)
-    return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": 0, "emails_queued": len(queued_ids)}
+    # Bulk sync may touch hundreds of records at once, including unchanged records.
+    # Keep audit/activity history, but do not send one email per row for a batch operation.
+    queued_ids = []
+    return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": 0, "emails_queued": 0}
 @app.post("/api/orders/parse-label-pdf")
 async def parse_label_pdf(
     file: UploadFile = File(...),
