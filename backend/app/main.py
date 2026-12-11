@@ -723,7 +723,28 @@ async def parse_label_pdf(
 def remove_record(record_id: str, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == record_id))
     if not item:
-        raise HTTPException(status_code=404, detail="Record not found")
+        # Idempotent delete: keep a tombstone even if the live row is already absent,
+        # preventing an old device copy from recreating it during a later sync.
+        existing = db.scalar(select(ActivityEvent.id).where(
+            ActivityEvent.tenant_id == user.tenant_id,
+            ActivityEvent.record_id == record_id,
+            ActivityEvent.action == "delete",
+        ).limit(1))
+        if not existing:
+            event = ActivityEvent(
+                tenant_id=user.tenant_id,
+                actor_user_id=user.id,
+                actor_email=user.email,
+                module="",
+                record_id=record_id,
+                action="delete",
+                before_data={},
+                after_data={},
+            )
+            db.add(event)
+            db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action="delete", module="", record_id=record_id))
+            db.commit()
+        return {"ok": True, "already_deleted": True, "activity_logged": False}
     deleted_payload = dict(item.payload or {})
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action="delete", module=item.module, record_id=item.record_id))
     event = ActivityEvent(
