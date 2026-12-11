@@ -2260,16 +2260,20 @@ class _BusinessHomeState extends State<BusinessHome> {
     const SnackBar(content:Text('Record not found. Refresh and try again.')));
    return;
   }
-  final removed=list.removeAt(index);
-  final id=removed['_syncId']?.toString();
-  await saveRows(module,list);
+  final id=list[index]['_syncId']?.toString();
   final token=box.get('cloudToken') as String?;
+  // Store the server-side deletion marker before changing/syncing local data.
   if(id!=null && token!=null && CloudSyncService.configured) {
-   try { await CloudSyncService(token:token).deleteRecord(id); } catch (_) {
+   try {
+    await CloudSyncService(token:token).deleteRecord(id);
+   } catch (e) {
     if(mounted) ScaffoldMessenger.of(context).showSnackBar(
-     const SnackBar(content:Text('Record removed locally; cloud delete will need retry.')));
+     SnackBar(content:Text('Cloud delete failed. Record was kept safe: $e')));
+    return;
    }
   }
+  list.removeAt(index);
+  await box.put(module,list); // Avoid full-list upload after a delete.
   if(mounted)setState((){});
  }
 
