@@ -45,8 +45,16 @@ def _write_admin_log(db: Session, admin_id: UUID, tenant_id: UUID, action: str, 
 
 
 
-def _activity_email_allowed(user: Principal, action: str, record_id: str) -> bool:
-    # Suppress only synthetic CI smoke-test records; keep real user activity emails enabled.
+def _activity_email_allowed(user: Principal, action: str, record_id: str, module: str = "") -> bool:
+    # Daily Orders generate many individual records; keep them in the activity log
+    # but do not send an email for every order entry.
+    if module.strip().lower() == "daily orders":
+        print(
+            "Activity email skipped: Daily Orders notifications are disabled; "
+            f"actor={user.email}; action={action}; record_id={record_id}"
+        )
+        return False
+    # Suppress synthetic CI smoke-test records; keep other real user activity emails enabled.
     if record_id.lower().startswith("smoke-") or user.email.strip().lower().startswith("smoke-"):
         print(
             "Activity email skipped: synthetic smoke-test activity; "
@@ -601,7 +609,7 @@ def upsert_record(data: RecordIn, background_tasks: BackgroundTasks, user: Princ
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action=action, module=data.module, record_id=data.record_id))
     event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=data.module, record_id=data.record_id, action=action, before_data=before_data, after_data=data.payload)
     db.add(event); db.commit(); db.refresh(event)
-    queued = _activity_email_allowed(user, action, data.record_id)
+    queued = _activity_email_allowed(user, action, data.record_id, data.module)
     if queued: background_tasks.add_task(_send_activity_emails_background, [str(event.id)])
     return {"ok": True, "record_id": data.record_id, "activity_logged": True, "email_sent": False, "email_queued": queued}
 
@@ -618,7 +626,7 @@ def batch_upsert(data: RecordBatchIn, background_tasks: BackgroundTasks, user: P
         event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=record.module, record_id=record.record_id, action=action, before_data=before_data, after_data=record.payload)
         db.add(event); events.append(event)
     db.commit()
-    queued_ids = [str(event.id) for event in events if _activity_email_allowed(user, event.action, event.record_id)]
+    queued_ids = [str(event.id) for event in events if _activity_email_allowed(user, event.action, event.record_id, event.module)]
     if queued_ids: background_tasks.add_task(_send_activity_emails_background, queued_ids)
     return {"ok": True, "saved": len(events), "activity_logged": len(events), "emails_sent": 0, "emails_queued": len(queued_ids)}
 @app.post("/api/orders/parse-label-pdf")
@@ -713,6 +721,6 @@ def remove_record(record_id: str, background_tasks: BackgroundTasks, user: Princ
     db.delete(item)
     db.commit()
     db.refresh(event)
-    queued = _activity_email_allowed(user, "delete", record_id)
+    queued = _activity_email_allowed(user, "delete", record_id, item.module)
     if queued: background_tasks.add_task(_send_activity_emails_background, [str(event.id)])
     return {"ok": True, "activity_logged": True, "email_sent": False, "email_queued": queued}
