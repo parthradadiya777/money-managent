@@ -45,8 +45,15 @@ def _write_admin_log(db: Session, admin_id: UUID, tenant_id: UUID, action: str, 
     db.add(AdminAccessLog(admin_user_id=admin_id, tenant_id=tenant_id, action=action, details=details[:2000]))
 
 
-def _activity_email_allowed(user: Principal, action: str, record_id: str) -> bool:
-    # Notify for partner and Super Admin changes alike, including Admin Mode edits.
+def _activity_email_allowed(user: Principal, action: str, record_id: str, module: str = "") -> bool:
+    # Daily Orders remain in the activity log, but do not send an email per order.
+    if module.strip().lower() == "daily orders":
+        print(
+            "Activity email skipped: Daily Orders notifications are disabled; "
+            f"actor={user.email}; action={action}; record_id={record_id}"
+        )
+        return False
+    # Notify for other partner and Super Admin changes alike, including Admin Mode edits.
     allowed = True
     print(
         "Activity email decision: "
@@ -697,7 +704,7 @@ def upsert_record(data: RecordIn, background_tasks: BackgroundTasks, user: Princ
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action=action, module=data.module, record_id=data.record_id))
     event = ActivityEvent(tenant_id=user.tenant_id, actor_user_id=user.id, actor_email=user.email, module=data.module, record_id=data.record_id, action=action, before_data=before_data, after_data=data.payload)
     db.add(event); db.commit(); db.refresh(event)
-    queued = _activity_email_allowed(user, action, data.record_id)
+    queued = _activity_email_allowed(user, action, data.record_id, data.module)
     if queued: background_tasks.add_task(_send_activity_emails_background, [str(event.id)])
     return {"ok": True, "record_id": data.record_id, "activity_logged": True, "email_sent": False, "email_queued": queued}
 
@@ -836,6 +843,6 @@ def remove_record(record_id: str, background_tasks: BackgroundTasks, user: Princ
     db.delete(item)
     db.commit()
     db.refresh(event)
-    queued = _activity_email_allowed(user, "delete", record_id)
+    queued = _activity_email_allowed(user, "delete", record_id, item.module)
     if queued: background_tasks.add_task(_send_activity_emails_background, [str(event.id)])
     return {"ok": True, "activity_logged": True, "email_sent": False, "email_queued": queued}
