@@ -1621,29 +1621,54 @@ class _BusinessHomeState extends State<BusinessHome> {
 
  Widget _returnsBrandDateSummary(List<Map> data){
   final grouped=<String,Map<String,num>>{};
+  final platformTotals=<String,Map<String,num>>{};
   for(final row in data){
-   final date='${row['Date']??'Not dated'}'.trim(),brand='${row['Brand']??'Unassigned'}'.trim();
+   final date='${row['Date']??'Not dated'}'.trim();
+   final platform='${row['Platform']??'Unknown'}'.trim().isEmpty?'Unknown':'${row['Platform']}'.trim();
+   final brand='${row['Brand']??'Unassigned'}'.trim();
    final type='${row['RTO / Return']??''}'.toUpperCase();
    final qty=num.tryParse('${row['Details']??0}'.replaceAll(',',''))??0;
-   final key='$date|$brand';grouped.putIfAbsent(key,()=>{'Return':0,'RTO':0,'Total':0});
-   if(type=='RETURN')grouped[key]!['Return']=(grouped[key]!['Return']??0)+qty;
-   if(type=='RTO')grouped[key]!['RTO']=(grouped[key]!['RTO']??0)+qty;
+   final key='$date|$platform|$brand';
+   grouped.putIfAbsent(key,()=>{'Return':0,'RTO':0,'Total':0});
+   platformTotals.putIfAbsent(platform,()=>{'Return':0,'RTO':0,'Total':0});
+   if(type=='RETURN'){
+    grouped[key]!['Return']=(grouped[key]!['Return']??0)+qty;
+    platformTotals[platform]!['Return']=(platformTotals[platform]!['Return']??0)+qty;
+   }
+   if(type=='RTO'){
+    grouped[key]!['RTO']=(grouped[key]!['RTO']??0)+qty;
+    platformTotals[platform]!['RTO']=(platformTotals[platform]!['RTO']??0)+qty;
+   }
    grouped[key]!['Total']=(grouped[key]!['Total']??0)+qty;
+   platformTotals[platform]!['Total']=(platformTotals[platform]!['Total']??0)+qty;
   }
   final entries=grouped.entries.toList()..sort((a,b)=>b.key.compareTo(a.key));
-  final totalReturn=data.where((r)=>'${r['RTO / Return']??''}'.toLowerCase()=='return').fold<num>(0,(v,r)=>v+(num.tryParse('${r['Details']??0}'.replaceAll(',',''))??0));
-  final totalRto=data.where((r)=>'${r['RTO / Return']??''}'.toLowerCase()=='rto').fold<num>(0,(v,r)=>v+(num.tryParse('${r['Details']??0}'.replaceAll(',',''))??0));
+  final totalReturn=platformTotals.values.fold<num>(0,(v,x)=>v+(x['Return']??0));
+  final totalRto=platformTotals.values.fold<num>(0,(v,x)=>v+(x['RTO']??0));
   return Card(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:const BorderSide(color:Color(0xFFE8E3D8))),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-   const Text('Date-wise & Brand-wise Summary',style:TextStyle(fontWeight:FontWeight.bold,fontSize:14,color:Color(0xFF17233D))),
+   const Text('Marketplace-wise & Brand-wise Summary',style:TextStyle(fontWeight:FontWeight.bold,fontSize:14,color:Color(0xFF17233D))),
    const SizedBox(height:8),
    Row(children:[Expanded(child:Text('Total Return: ${totalReturn.toStringAsFixed(0)}',style:const TextStyle(color:Color(0xFFD65A5A),fontWeight:FontWeight.w600))),Expanded(child:Text('Total RTO: ${totalRto.toStringAsFixed(0)}',style:const TextStyle(color:Color(0xFFB76A3C),fontWeight:FontWeight.w600)))]),
    const Divider(height:20),
+   const Text('Marketplace Breakdown',style:TextStyle(fontWeight:FontWeight.w700,fontSize:12,color:Color(0xFF17233D))),
+   const SizedBox(height:6),
+   if(platformTotals.isEmpty)const Text('No marketplace data for this period.',style:TextStyle(color:Colors.black54,fontSize:12))
+   else Wrap(spacing:8,runSpacing:8,children:platformTotals.entries.toList()..sort((a,b)=>a.key.compareTo(b.key))).map((entry)=>Container(width:190,padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:const Color(0xFFF8F9FC),borderRadius:BorderRadius.circular(10),border:Border.all(color:const Color(0xFFE8ECF4))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text(entry.key,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:13,color:Color(0xFF17233D))),
+    const SizedBox(height:5),
+    Text('Return: ${(entry.value['Return']??0).toStringAsFixed(0)}',style:const TextStyle(fontSize:11,color:Color(0xFFD65A5A))),
+    Text('RTO: ${(entry.value['RTO']??0).toStringAsFixed(0)}',style:const TextStyle(fontSize:11,color:Color(0xFFB76A3C))),
+    Text('Total: ${(entry.value['Total']??0).toStringAsFixed(0)}',style:const TextStyle(fontSize:11,fontWeight:FontWeight.bold)),
+   ]))),
+   const Divider(height:20),
+   const Text('Date-wise, Marketplace-wise & Brand-wise Details',style:TextStyle(fontWeight:FontWeight.w700,fontSize:12,color:Color(0xFF17233D))),
+   const SizedBox(height:6),
    if(entries.isEmpty)const Text('No return / RTO entries for this period.',style:TextStyle(color:Colors.black54,fontSize:12))
    else SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
-    headingRowHeight:38,dataRowMinHeight:38,dataRowMaxHeight:48,columnSpacing:24,
-    columns:const [DataColumn(label:Text('Date')),DataColumn(label:Text('Brand')),DataColumn(label:Text('Return')),DataColumn(label:Text('RTO')),DataColumn(label:Text('Total'))],
+    headingRowHeight:38,dataRowMinHeight:38,dataRowMaxHeight:48,columnSpacing:20,
+    columns:const [DataColumn(label:Text('Date')),DataColumn(label:Text('Marketplace')),DataColumn(label:Text('Brand')),DataColumn(label:Text('Return')),DataColumn(label:Text('RTO')),DataColumn(label:Text('Total'))],
     rows:entries.map((entry){final parts=entry.key.split('|');final v=entry.value;return DataRow(cells:[
-     DataCell(Text(parts.first)),DataCell(Text(parts.length>1?parts[1]:'Unassigned',style:const TextStyle(fontWeight:FontWeight.w600))),
+     DataCell(Text(parts[0])),DataCell(Text(parts.length>1?parts[1]:'Unknown',style:const TextStyle(fontWeight:FontWeight.w600))),DataCell(Text(parts.length>2?parts[2]:'Unassigned')),
      DataCell(Text('${(v['Return']??0).toStringAsFixed(0)}')),DataCell(Text('${(v['RTO']??0).toStringAsFixed(0)}')),
      DataCell(Text('${(v['Total']??0).toStringAsFixed(0)}',style:const TextStyle(fontWeight:FontWeight.bold))),
     ]);}).toList(),
