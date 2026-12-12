@@ -1705,39 +1705,6 @@ class _BusinessHomeState extends State<BusinessHome> {
     if(isDaily)FilledButton.icon(onPressed:_pdfImporting?null:()=>_importShippingPdf(),icon:_pdfImporting?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Icon(Icons.picture_as_pdf_outlined),label:Text(_pdfImporting?'Importing PDF...':'Upload Shipping Label PDF')),
    ]),
    const SizedBox(height:16),
-   if(isDaily)Container(
-    height:112,margin:const EdgeInsets.only(top:14),decoration:BoxDecoration(color:const Color(0xFFFFFCF4),borderRadius:BorderRadius.circular(16),border:Border.all(color:const Color(0xFFD6A52A),width:1.4)),
-    child:Stack(children:[
-     Positioned.fill(child:DropzoneView(
-      onCreated:(controller)=>_dropController=controller,
-      onDropFile:(file)async{
-       if(_pdfImporting)return;
-       try{
-         final name=file.name;
-        if(!name.toLowerCase().trim().endsWith('.pdf')){
-         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Please drop a PDF file only.')));
-         return;
-        }
-        final controller=_dropController;
-        if(controller==null)throw Exception('Upload area is not ready. Refresh the page and try again.');
-        // Stream bytes from the Dropzone API instead of resolving a temporary file handle.
-        final chunks=await controller.getFileStream(file).fold<List<int>>(<int>[],(all,chunk){all.addAll(chunk);return all;});
-        final data=Uint8List.fromList(chunks);
-        if(data.isEmpty)throw Exception('The dropped PDF is empty or could not be read.');
-        await _importShippingPdf(droppedFile:PlatformFile(name:name,size:data.length,bytes:data));
-       }catch(e){
-        if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not read dropped PDF: $e')));
-       }
-      },
-      onError:(error){if(mounted&&error!=null)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Drop area error: $error')));},
-     )),
-     const IgnorePointer(child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
-      Icon(Icons.cloud_upload_outlined,size:28,color:Color(0xFF9B7417)),
-      SizedBox(height:5),Text('Drag & Drop Shipping Label PDF Here',style:TextStyle(fontWeight:FontWeight.bold,color:Color(0xFF17233D))),
-      Text('Or use Upload Shipping Label PDF button above',style:TextStyle(fontSize:11,color:Colors.black54))
-     ])))
-    ])
-   ),
    if(isDaily)_dailyOrderSummary(allData),
    if(module=='Returns & RTO')_returnsBrandDateSummary(allData),
    if(isDaily&&(_dailyPlatformFilter!=null||_dailyDateFilter!=null))Padding(padding:const EdgeInsets.only(top:8),child:Wrap(spacing:8,children:[if(_dailyPlatformFilter!=null)Chip(label:Text('Platform: $_dailyPlatformFilter'),onDeleted:()=>setState(()=>_dailyPlatformFilter=null)),if(_dailyDateFilter!=null)Chip(label:Text('Date: $_dailyDateFilter'),onDeleted:()=>setState(()=>_dailyDateFilter=null)),TextButton(onPressed:()=>setState(()=>{_dailyPlatformFilter=null,_dailyDateFilter=null}),child:const Text('Clear filters'))])),
