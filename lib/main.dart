@@ -1653,13 +1653,13 @@ class _BusinessHomeState extends State<BusinessHome> {
    const Text('Marketplace Breakdown',style:TextStyle(fontWeight:FontWeight.w700,fontSize:12,color:Color(0xFF17233D))),
    const SizedBox(height:6),
    if(platformTotals.isEmpty)const Text('No marketplace data for this period.',style:TextStyle(color:Colors.black54,fontSize:12))
-   else Wrap(spacing:8,runSpacing:8,children:platformTotals.entries.toList()..sort((a,b)=>a.key.compareTo(b.key))).map((entry)=>Container(width:190,padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:const Color(0xFFF8F9FC),borderRadius:BorderRadius.circular(10),border:Border.all(color:const Color(0xFFE8ECF4))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   else Wrap(spacing:8,runSpacing:8,children:(platformTotals.entries.toList()..sort((a,b)=>a.key.compareTo(b.key))).map((entry)=>Container(width:190,padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:const Color(0xFFF8F9FC),borderRadius:BorderRadius.circular(10),border:Border.all(color:const Color(0xFFE8ECF4))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Text(entry.key,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:13,color:Color(0xFF17233D))),
     const SizedBox(height:5),
     Text('Return: ${(entry.value['Return']??0).toStringAsFixed(0)}',style:const TextStyle(fontSize:11,color:Color(0xFFD65A5A))),
     Text('RTO: ${(entry.value['RTO']??0).toStringAsFixed(0)}',style:const TextStyle(fontSize:11,color:Color(0xFFB76A3C))),
     Text('Total: ${(entry.value['Total']??0).toStringAsFixed(0)}',style:const TextStyle(fontSize:11,fontWeight:FontWeight.bold)),
-   ]))),
+   ])).toList()),
    const Divider(height:20),
    const Text('Date-wise, Marketplace-wise & Brand-wise Details',style:TextStyle(fontWeight:FontWeight.w700,fontSize:12,color:Color(0xFF17233D))),
    const SizedBox(height:6),
