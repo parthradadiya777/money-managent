@@ -1659,7 +1659,7 @@ class _BusinessHomeState extends State<BusinessHome> {
     Text('Return: ${(entry.value['Return']??0).toStringAsFixed(0)}',style:const TextStyle(fontSize:11,color:Color(0xFFD65A5A))),
     Text('RTO: ${(entry.value['RTO']??0).toStringAsFixed(0)}',style:const TextStyle(fontSize:11,color:Color(0xFFB76A3C))),
     Text('Total: ${(entry.value['Total']??0).toStringAsFixed(0)}',style:const TextStyle(fontSize:11,fontWeight:FontWeight.bold)),
-   ])).toList()),
+   ]))).toList()),
    const Divider(height:20),
    const Text('Date-wise, Marketplace-wise & Brand-wise Details',style:TextStyle(fontWeight:FontWeight.w700,fontSize:12,color:Color(0xFF17233D))),
    const SizedBox(height:6),
