@@ -19,6 +19,8 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
   List<Map<String, dynamic>> items = [];
   bool loading = true;
   String? error;
+  final Set<String> expandedPartnerships = {};
+  final Map<String, Map<String, dynamic>> ledgerCache = {};
 
   @override
   void initState() { super.initState(); _load(); }
@@ -323,85 +325,107 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
     }
   }
 
-  Future<void> _open(Map<String, dynamic> partnership) async {
+  Future<void> _togglePartnership(Map<String, dynamic> partnership) async {
     final id = partnership['partnership_id'].toString();
-    Map<String, dynamic> ledger;
-    try { ledger = await api.getPartnershipLedger(id); }
-    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); return; }
-    if (!mounted) return;
+    if (expandedPartnerships.contains(id)) {
+      setState(() => expandedPartnerships.remove(id));
+      return;
+    }
+    try {
+      final ledger = await api.getPartnershipLedger(id);
+      if (!mounted) return;
+      setState(() {
+        ledgerCache[id] = ledger;
+        expandedPartnerships.add(id);
+      });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Future<void> _refreshLedger(Map<String, dynamic> partnership) async {
+    final id = partnership['partnership_id'].toString();
+    try {
+      final ledger = await api.getPartnershipLedger(id);
+      if (mounted) setState(() => ledgerCache[id] = ledger);
+      await _load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
+  Widget _ledgerDetails(Map<String, dynamic> p, Map<String, dynamic> ledger) {
     final members = (ledger['members'] as List? ?? []).map((x) => Map<String, dynamic>.from(x as Map)).toList();
     final expenses = (ledger['expenses'] as List? ?? []).map((x) => Map<String, dynamic>.from(x as Map)).toList();
     final settlements = (ledger['settlements'] as List? ?? []).map((x) => Map<String, dynamic>.from(x as Map)).toList();
-    DateTime? fromDate;
-    DateTime? toDate;
-    await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
-      final filteredExpenses = expenses.where((e) {
-        final d = DateTime.tryParse(e['date'].toString());
-        return d != null && (fromDate == null || !d.isBefore(fromDate!)) && (toDate == null || !d.isAfter(toDate!));
-      }).toList();
-      final filteredSettlements = settlements.where((e) {
-        final d = DateTime.tryParse(e['date'].toString());
-        return d != null && (fromDate == null || !d.isBefore(fromDate!)) && (toDate == null || !d.isAfter(toDate!));
-      }).toList();
-      return AlertDialog(
-      title: Text(ledger['name'].toString() + ' • ' + ledger['business_name'].toString()),
-      content: SizedBox(width: 680, child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        const Text('Partner balance (positive = receive, negative = pay)', style: TextStyle(fontWeight: FontWeight.bold)),
-        ...members.map((m) => ListTile(contentPadding: EdgeInsets.zero,
-          title: Text(m['partner_name'].toString() + ' • ' + m['share_percent'].toString() + '%'),
-          trailing: Text('₹' + (m['net_balance'] as num).toStringAsFixed(2),
-            style: TextStyle(fontWeight: FontWeight.bold, color: (m['net_balance'] as num) >= 0 ? Colors.green : Colors.red)))),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('PARTNER BALANCES', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF17233D))),
+        ...members.map((m) => ListTile(
+          dense: true, contentPadding: EdgeInsets.zero,
+          title: Text('${m['partner_name']} • ${m['share_percent']}%'),
+          trailing: Text('₹${(m['net_balance'] as num).toStringAsFixed(2)}',
+            style: TextStyle(fontWeight: FontWeight.bold, color: (m['net_balance'] as num) >= 0 ? Colors.green : Colors.red)),
+        )),
         const Divider(),
         Row(children: [
-          Expanded(child: OutlinedButton.icon(onPressed: () async {
-            final d = await showDatePicker(context: ctx, initialDate: fromDate ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
-            if (d != null) refresh(() => fromDate = d);
-          }, icon: const Icon(Icons.calendar_month), label: Text(fromDate == null ? 'From date' : fromDate!.toIso8601String().substring(0, 10)))),
-          const SizedBox(width: 8),
-          Expanded(child: OutlinedButton.icon(onPressed: () async {
-            final d = await showDatePicker(context: ctx, initialDate: toDate ?? fromDate ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
-            if (d != null) refresh(() => toDate = d);
-          }, icon: const Icon(Icons.calendar_month), label: Text(toDate == null ? 'To date' : toDate!.toIso8601String().substring(0, 10)))),
-          IconButton(tooltip: 'Clear date filter', onPressed: () => refresh(() { fromDate = null; toDate = null; }), icon: const Icon(Icons.filter_alt_off)),
+          const Expanded(child: Text('SHARED EXPENSES', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF17233D)))),
+          TextButton.icon(onPressed: () async {
+            await _addExpense(p, members);
+            await _refreshLedger(p);
+          }, icon: const Icon(Icons.add), label: const Text('Add Expense')),
         ]),
-        const Divider(),
-        const Text('Shared expenses', style: TextStyle(fontWeight: FontWeight.bold)),
-        if (filteredExpenses.isEmpty) const Text('No expenses in selected date range.'),
-        ...filteredExpenses.map((e) => ListTile(contentPadding: EdgeInsets.zero, title: Text(e['description'].toString()),
-          subtitle: Text(e['date'].toString() + ' • Paid by ' + e['paid_by'].toString()),
+        if (expenses.isEmpty) const Text('No shared expenses yet.', style: TextStyle(color: Colors.black54)),
+        ...expenses.map((e) => ListTile(
+          dense: true, contentPadding: EdgeInsets.zero,
+          title: Text(e['description'].toString()),
+          subtitle: Text('${e['date']} • Paid by ${e['paid_by']}'),
+          leading: const Icon(Icons.receipt_long),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text('₹' + e['amount'].toString()),
+            Text('₹${e['amount']}'),
             PopupMenuButton<String>(onSelected: (v) async {
-              Navigator.pop(ctx);
-              if (v == 'edit') await _editExpense(partnership, e);
-              else await _deleteEntry(partnership['partnership_id'].toString(), e['id'].toString(), true);
-              await _open(partnership);
-            }, itemBuilder: (_) => const [PopupMenuItem(value: 'edit', child: Text('Edit')), PopupMenuItem(value: 'delete', child: Text('Delete'))]),
-          ]))),
+              if (v == 'edit') await _editExpense(p, e);
+              else await _deleteEntry(p['partnership_id'].toString(), e['id'].toString(), true);
+              await _refreshLedger(p);
+            }, itemBuilder: (_) => const [
+              PopupMenuItem(value: 'edit', child: Text('Edit')),
+              PopupMenuItem(value: 'delete', child: Text('Delete')),
+            ]),
+          ]),
+        )),
         const Divider(),
-        const Text('Partner settlements', style: TextStyle(fontWeight: FontWeight.bold)),
-        if (filteredSettlements.isEmpty) const Text('No settlements in selected date range.'),
-        ...filteredSettlements.map((e) => ListTile(contentPadding: EdgeInsets.zero,
-          title: Text(e['from_partner'].toString() + ' → ' + e['to_partner'].toString()),
-          subtitle: Text(e['date'].toString() + ' • ' + e['notes'].toString()),
+        Row(children: [
+          const Expanded(child: Text('PARTNER SETTLEMENTS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF17233D)))),
+          TextButton.icon(onPressed: () async {
+            await _addSettlement(p, members);
+            await _refreshLedger(p);
+          }, icon: const Icon(Icons.add), label: const Text('Settlement')),
+        ]),
+        if (settlements.isEmpty) const Text('No settlements recorded yet.', style: TextStyle(color: Colors.black54)),
+        ...settlements.map((e) => ListTile(
+          dense: true, contentPadding: EdgeInsets.zero,
+          title: Text('${e['from_partner']} → ${e['to_partner']}'),
+          subtitle: Text('${e['date']} • ${e['notes']}'),
+          leading: const Icon(Icons.swap_horiz),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text('₹' + e['amount'].toString()),
+            Text('₹${e['amount']}'),
             PopupMenuButton<String>(onSelected: (v) async {
-              Navigator.pop(ctx);
-              await _deleteEntry(partnership['partnership_id'].toString(), e['id'].toString(), false);
-              await _open(partnership);
+              await _deleteEntry(p['partnership_id'].toString(), e['id'].toString(), false);
+              await _refreshLedger(p);
             }, itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Delete'))]),
-          ]))),
-      ]))),
-      actions: [
-        TextButton(onPressed: () async { Navigator.pop(ctx); await _exportLedgerExcel(ledger, filteredExpenses, filteredSettlements); }, child: const Text('Export Excel')),
-        TextButton(onPressed: () async { Navigator.pop(ctx); await _exportLedgerPdf(ledger, filteredExpenses, filteredSettlements); }, child: const Text('Export PDF')),
-        TextButton(onPressed: () async { Navigator.pop(ctx); await _addExpense(partnership, members); await _open(partnership); }, child: const Text('Add Expense')),
-        TextButton(onPressed: () async { Navigator.pop(ctx); await _addSettlement(partnership, members); await _open(partnership); }, child: const Text('Settlement')),
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))
-      ],
-    ); }));
-
+          ]),
+        )),
+        const Divider(),
+        Wrap(spacing: 8, children: [
+          OutlinedButton.icon(onPressed: () => _exportLedgerExcel(ledger, expenses, settlements),
+            icon: const Icon(Icons.table_view), label: const Text('Export Excel')),
+          OutlinedButton.icon(onPressed: () => _exportLedgerPdf(ledger, expenses, settlements),
+            icon: const Icon(Icons.picture_as_pdf), label: const Text('Export PDF')),
+          TextButton.icon(onPressed: () => _refreshLedger(p), icon: const Icon(Icons.refresh), label: const Text('Refresh')),
+        ]),
+      ]),
+    );
   }
 
   @override
@@ -419,19 +443,27 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
     if (error != null) Card(child: Padding(padding: const EdgeInsets.all(16), child: Text(error!))),
     if (!loading && error == null && items.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(22), child: Text('No partnership ledger linked to this account yet.'))),
     ...items.map((p) {
+      final id = p['partnership_id'].toString();
       final members = (p['members'] as List? ?? []).map((x) => Map<String, dynamic>.from(x as Map)).toList();
-      return Card(elevation: 0, margin: const EdgeInsets.only(bottom: 12), child: InkWell(
-        onTap: () => _open(p), borderRadius: BorderRadius.circular(14),
-        child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Expanded(child: Text(p['name'].toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))), const Icon(Icons.chevron_right)]),
-          Text(p['business_name'].toString(), style: const TextStyle(color: Colors.black54, fontSize: 12)),
-          const Divider(),
-          ...members.map((m) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [
-            Expanded(child: Text(m['partner_name'].toString() + ' • ' + m['share_percent'].toString() + '%')),
-            Text('₹' + (m['net_balance'] as num).toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.bold)),
+      final expanded = expandedPartnerships.contains(id);
+      final ledger = ledgerCache[id];
+      return Card(elevation: 0, margin: const EdgeInsets.only(bottom: 12), clipBehavior: Clip.antiAlias,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          InkWell(onTap: () => _togglePartnership(p), child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(p['name'].toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+              Icon(expanded ? Icons.expand_less : Icons.expand_more),
+            ]),
+            Text(p['business_name'].toString(), style: const TextStyle(color: Colors.black54, fontSize: 12)),
+            const Divider(),
+            ...members.map((m) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [
+              Expanded(child: Text(m['partner_name'].toString() + ' • ' + m['share_percent'].toString() + '%')),
+              Text('₹' + (m['net_balance'] as num).toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.bold)),
+            ]))),
           ]))),
-        ])),
-      ));
+          if (expanded && ledger != null) _ledgerDetails(p, ledger),
+        ]),
+      );
     }),
   ]);
 }
