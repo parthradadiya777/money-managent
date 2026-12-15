@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:excel/excel.dart';
 import 'package:file_saver/file_saver.dart';
@@ -248,34 +249,75 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
     final members = (ledger['members'] as List? ?? []).map((x) => Map<String, dynamic>.from(x as Map)).toList();
     final expenses = (ledger['expenses'] as List? ?? []).map((x) => Map<String, dynamic>.from(x as Map)).toList();
     final settlements = (ledger['settlements'] as List? ?? []).map((x) => Map<String, dynamic>.from(x as Map)).toList();
-    await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+    DateTime? fromDate;
+    DateTime? toDate;
+    await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
+      final filteredExpenses = expenses.where((e) {
+        final d = DateTime.tryParse(e['date'].toString());
+        return d != null && (fromDate == null || !d.isBefore(fromDate!)) && (toDate == null || !d.isAfter(toDate!));
+      }).toList();
+      final filteredSettlements = settlements.where((e) {
+        final d = DateTime.tryParse(e['date'].toString());
+        return d != null && (fromDate == null || !d.isBefore(fromDate!)) && (toDate == null || !d.isAfter(toDate!));
+      }).toList();
+      return AlertDialog(
       title: Text(ledger['name'].toString() + ' • ' + ledger['business_name'].toString()),
-      content: SizedBox(width: 620, child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      content: SizedBox(width: 680, child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         const Text('Partner balance (positive = receive, negative = pay)', style: TextStyle(fontWeight: FontWeight.bold)),
         ...members.map((m) => ListTile(contentPadding: EdgeInsets.zero,
           title: Text(m['partner_name'].toString() + ' • ' + m['share_percent'].toString() + '%'),
           trailing: Text('₹' + (m['net_balance'] as num).toStringAsFixed(2),
             style: TextStyle(fontWeight: FontWeight.bold, color: (m['net_balance'] as num) >= 0 ? Colors.green : Colors.red)))),
         const Divider(),
+        Row(children: [
+          Expanded(child: OutlinedButton.icon(onPressed: () async {
+            final d = await showDatePicker(context: ctx, initialDate: fromDate ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+            if (d != null) refresh(() => fromDate = d);
+          }, icon: const Icon(Icons.calendar_month), label: Text(fromDate == null ? 'From date' : fromDate!.toIso8601String().substring(0, 10)))),
+          const SizedBox(width: 8),
+          Expanded(child: OutlinedButton.icon(onPressed: () async {
+            final d = await showDatePicker(context: ctx, initialDate: toDate ?? fromDate ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+            if (d != null) refresh(() => toDate = d);
+          }, icon: const Icon(Icons.calendar_month), label: Text(toDate == null ? 'To date' : toDate!.toIso8601String().substring(0, 10)))),
+          IconButton(tooltip: 'Clear date filter', onPressed: () => refresh(() { fromDate = null; toDate = null; }), icon: const Icon(Icons.filter_alt_off)),
+        ]),
+        const Divider(),
         const Text('Shared expenses', style: TextStyle(fontWeight: FontWeight.bold)),
-        if (expenses.isEmpty) const Text('No shared expenses yet.'),
-        ...expenses.map((e) => ListTile(contentPadding: EdgeInsets.zero, title: Text(e['description'].toString()),
+        if (filteredExpenses.isEmpty) const Text('No expenses in selected date range.'),
+        ...filteredExpenses.map((e) => ListTile(contentPadding: EdgeInsets.zero, title: Text(e['description'].toString()),
           subtitle: Text(e['date'].toString() + ' • Paid by ' + e['paid_by'].toString()),
-          trailing: Text('₹' + e['amount'].toString()))),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('₹' + e['amount'].toString()),
+            PopupMenuButton<String>(onSelected: (v) async {
+              Navigator.pop(ctx);
+              if (v == 'edit') await _editExpense(partnership, e);
+              else await _deleteEntry(partnership['partnership_id'].toString(), e['id'].toString(), true);
+              await _open(partnership);
+            }, itemBuilder: (_) => const [PopupMenuItem(value: 'edit', child: Text('Edit')), PopupMenuItem(value: 'delete', child: Text('Delete'))]),
+          ]))),
         const Divider(),
         const Text('Partner settlements', style: TextStyle(fontWeight: FontWeight.bold)),
-        if (settlements.isEmpty) const Text('No settlements recorded yet.'),
-        ...settlements.map((e) => ListTile(contentPadding: EdgeInsets.zero,
+        if (filteredSettlements.isEmpty) const Text('No settlements in selected date range.'),
+        ...filteredSettlements.map((e) => ListTile(contentPadding: EdgeInsets.zero,
           title: Text(e['from_partner'].toString() + ' → ' + e['to_partner'].toString()),
           subtitle: Text(e['date'].toString() + ' • ' + e['notes'].toString()),
-          trailing: Text('₹' + e['amount'].toString()))),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('₹' + e['amount'].toString()),
+            PopupMenuButton<String>(onSelected: (v) async {
+              Navigator.pop(ctx);
+              await _deleteEntry(partnership['partnership_id'].toString(), e['id'].toString(), false);
+              await _open(partnership);
+            }, itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Delete'))]),
+          ]))),
       ]))),
       actions: [
+        TextButton(onPressed: () async { Navigator.pop(ctx); await _exportLedgerExcel(ledger, filteredExpenses, filteredSettlements); }, child: const Text('Export Excel')),
         TextButton(onPressed: () async { Navigator.pop(ctx); await _addExpense(partnership, members); await _open(partnership); }, child: const Text('Add Expense')),
         TextButton(onPressed: () async { Navigator.pop(ctx); await _addSettlement(partnership, members); await _open(partnership); }, child: const Text('Settlement')),
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))
       ],
-    ));
+    ); }));
+
   }
 
   @override
