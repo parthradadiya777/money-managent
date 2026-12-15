@@ -27,9 +27,16 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
 
   Future<void> _load() async {
     setState(() { loading = true; error = null; });
-    try { items = await api.listPartnerships(); }
-    catch (e) { error = e.toString().replaceFirst('Exception: ', ''); }
-    if (mounted) setState(() { loading = false; });
+    try {
+      items = await api.listPartnerships().timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => throw Exception('Partnership API response timed out. Please refresh and try again.'),
+      );
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      if (mounted) setState(() { loading = false; });
+    }
   }
 
   Future<void> _create() async {
