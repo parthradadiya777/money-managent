@@ -807,7 +807,7 @@ def _partnership_summary(db: Session, partnership_id: UUID):
 
 
 @app.post("/api/admin/partnerships", status_code=201)
-def create_partnership(data: dict, admin: Principal = Depends(require_admin), db: Session = Depends(get_db)):
+def create_partnership(data: dict, admin: Principal = Depends(current_user), db: Session = Depends(get_db)):
     name = str(data.get("name", "")).strip()
     business_name = str(data.get("business_name", "")).strip()
     members = data.get("members")
@@ -830,6 +830,11 @@ def create_partnership(data: dict, admin: Principal = Depends(require_admin), db
         parsed.append((tenant_id, share))
     if round(sum(x[1] for x in parsed), 2) != 100:
         raise HTTPException(status_code=422, detail="Partner share percentages must total exactly 100")
+    if admin.role != "super_admin":
+        if admin.impersonating or admin.tenant_id is None:
+            raise HTTPException(status_code=403, detail="Only a partner logged into their own account can create a partnership")
+        if admin.tenant_id not in seen:
+            raise HTTPException(status_code=403, detail="A partner can create a partnership only when including their own account")
     partnership = Partnership(name=name, business_name=business_name, created_by=admin.id)
     db.add(partnership)
     db.flush()
