@@ -221,16 +221,58 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
   Future<void> _exportLedgerExcel(Map<String, dynamic> ledger, List<Map<String, dynamic>> expenses, List<Map<String, dynamic>> settlements) async {
     try {
       final book = Excel.createExcel();
+      book.rename('Sheet1', 'Partnership Ledger');
       final sheet = book['Partnership Ledger'];
-      sheet.appendRow([TextCellValue('Partnership'), TextCellValue(ledger['name'].toString())]);
-      sheet.appendRow([TextCellValue('Business'), TextCellValue(ledger['business_name'].toString())]);
-      sheet.appendRow([TextCellValue('Type'), TextCellValue('Date'), TextCellValue('Description / Partner'), TextCellValue('Amount'), TextCellValue('Paid by / To')]);
+      final navy = ExcelColor.fromHexString('#16233D');
+      final gold = ExcelColor.fromHexString('#D6A52A');
+      final pale = ExcelColor.fromHexString('#FFF5D9');
+      final white = ExcelColor.fromHexString('#FFFFFF');
+      final grey = ExcelColor.fromHexString('#475467');
+      final titleStyle = CellStyle(bold: true, fontSize: 16, fontColorHex: white, backgroundColorHex: navy, verticalAlign: VerticalAlign.Center);
+      final sectionStyle = CellStyle(bold: true, fontSize: 11, fontColorHex: navy, backgroundColorHex: pale);
+      final headerStyle = CellStyle(bold: true, fontColorHex: white, backgroundColorHex: navy, textWrapping: TextWrapping.WrapText, verticalAlign: VerticalAlign.Center);
+      final normalStyle = CellStyle(fontSize: 10, fontColorHex: grey, verticalAlign: VerticalAlign.Center);
+      final amountStyle = CellStyle(fontSize: 10, bold: true, horizontalAlign: HorizontalAlign.Right, verticalAlign: VerticalAlign.Center);
+      void put(int row, int col, CellValue value, CellStyle style) {
+        final cell = sheet.cell(CellIndex.indexByColumnRow(columnIndex: col, rowIndex: row));
+        cell.value = value;
+        cell.cellStyle = style;
+      }
+      put(0, 0, TextCellValue('PARTNERSHIP LEDGER'), titleStyle);
+      for (var col = 1; col < 5; col++) put(0, col, TextCellValue(''), titleStyle);
+      put(1, 0, TextCellValue('Partnership'), sectionStyle);
+      put(1, 1, TextCellValue(ledger['name'].toString()), normalStyle);
+      put(2, 0, TextCellValue('Business'), sectionStyle);
+      put(2, 1, TextCellValue(ledger['business_name'].toString()), normalStyle);
+      put(4, 0, TextCellValue('Type'), headerStyle);
+      put(4, 1, TextCellValue('Date'), headerStyle);
+      put(4, 2, TextCellValue('Description / Partner'), headerStyle);
+      put(4, 3, TextCellValue('Amount (INR)'), headerStyle);
+      put(4, 4, TextCellValue('Paid by / To / Notes'), headerStyle);
+      var row = 5;
       for (final e in expenses) {
-        sheet.appendRow([TextCellValue('Expense'), TextCellValue(e['date'].toString()), TextCellValue(e['description'].toString()), DoubleCellValue((e['amount'] as num).toDouble()), TextCellValue(e['paid_by'].toString())]);
+        put(row, 0, TextCellValue('Expense'), normalStyle);
+        put(row, 1, TextCellValue(e['date'].toString()), normalStyle);
+        put(row, 2, TextCellValue(e['description'].toString()), normalStyle);
+        put(row, 3, DoubleCellValue((e['amount'] as num).toDouble()), amountStyle);
+        put(row, 4, TextCellValue('Paid by ${e['paid_by']}'), normalStyle);
+        row++;
       }
       for (final e in settlements) {
-        sheet.appendRow([TextCellValue('Settlement'), TextCellValue(e['date'].toString()), TextCellValue(e['from_partner'].toString() + ' → ' + e['to_partner'].toString()), DoubleCellValue((e['amount'] as num).toDouble()), TextCellValue(e['notes'].toString())]);
+        put(row, 0, TextCellValue('Settlement'), normalStyle);
+        put(row, 1, TextCellValue(e['date'].toString()), normalStyle);
+        put(row, 2, TextCellValue('${e['from_partner']} → ${e['to_partner']}'), normalStyle);
+        put(row, 3, DoubleCellValue((e['amount'] as num).toDouble()), amountStyle);
+        put(row, 4, TextCellValue(e['notes'].toString()), normalStyle);
+        row++;
       }
+      sheet.setColumnWidth(0, 16);
+      sheet.setColumnWidth(1, 16);
+      sheet.setColumnWidth(2, 38);
+      sheet.setColumnWidth(3, 18);
+      sheet.setColumnWidth(4, 38);
+      sheet.setRowHeight(0, 30);
+      sheet.setRowHeight(4, 26);
       final bytes = book.encode();
       if (bytes == null) throw Exception('Could not create Excel file');
       await FileSaver.instance.saveFile(name: 'Partnership_Ledger_${DateTime.now().millisecondsSinceEpoch}',
