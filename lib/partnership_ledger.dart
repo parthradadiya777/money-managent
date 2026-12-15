@@ -145,8 +145,24 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
     final amount = TextEditingController();
     final date = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
     final notes = TextEditingController();
-    String? from = widget.tenantId ?? members.first['tenant_id'].toString();
-    String? to = members.firstWhere((m) => m['tenant_id'].toString() != from)['tenant_id'].toString();
+    // Positive balance means this partner should receive money; negative means they owe.
+    final debtor = members.where((m) => (m['net_balance'] as num? ?? 0) < 0).toList()
+      ..sort((a, b) => ((a['net_balance'] as num?) ?? 0).compareTo((b['net_balance'] as num?) ?? 0));
+    final creditor = members.where((m) => (m['net_balance'] as num? ?? 0) > 0).toList()
+      ..sort((a, b) => ((b['net_balance'] as num?) ?? 0).compareTo((a['net_balance'] as num?) ?? 0));
+    final defaultFrom = widget.isAdmin && debtor.isNotEmpty
+      ? debtor.first['tenant_id'].toString()
+      : (widget.tenantId ?? members.first['tenant_id'].toString());
+    final defaultTo = widget.isAdmin && creditor.isNotEmpty
+      ? creditor.first['tenant_id'].toString()
+      : members.firstWhere((m) => m['tenant_id'].toString() != defaultFrom)['tenant_id'].toString();
+    String? from = defaultFrom;
+    String? to = defaultTo;
+    if (widget.isAdmin && debtor.isNotEmpty && creditor.isNotEmpty) {
+      final suggested = ((debtor.first['net_balance'] as num).abs())
+        .clamp(0, (creditor.first['net_balance'] as num).abs()).toDouble();
+      if (suggested > 0) amount.text = suggested.toStringAsFixed(2);
+    }
     final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
       title: const Text('Record partner settlement'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
