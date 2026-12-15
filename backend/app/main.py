@@ -880,6 +880,41 @@ def partnership_ledger(partnership_id: UUID, user: Principal = Depends(current_u
                              "amount": float(x.amount), "notes": x.notes} for x in settlements]}
 
 
+def _sync_partnership_expense_to_business_expenses(db: Session, item: PartnershipExpense, member_ids: set[UUID], delete: bool = False):
+    """Mirror one shared expense into each member's normal Expenses module using a stable ID."""
+    record_id = f"partnership-expense-{item.id}"
+    for tenant_id in member_ids:
+        record = db.scalar(select(BusinessRecord).where(
+            BusinessRecord.tenant_id == tenant_id,
+            BusinessRecord.record_id == record_id,
+        ))
+        if delete:
+            if record:
+                db.delete(record)
+            continue
+        payload = {
+            "Date": item.expense_date.date().isoformat(),
+            "Payment Account": "Partnership",
+            "Expense": float(item.amount),
+            "Details": f"{item.description} | Partnership: {item.business_name} | Paid by tenant: {item.paid_by_tenant_id}",
+            "Payment Mode": "Partnership",
+            "_syncId": record_id,
+            "_partnershipExpenseId": str(item.id),
+            "_partnershipId": str(item.partnership_id),
+            "_isPartnershipExpense": True,
+        }
+        if record:
+            record.module = "Expenses"
+            record.payload = payload
+        else:
+            db.add(BusinessRecord(
+                tenant_id=tenant_id,
+                record_id=record_id,
+                module="Expenses",
+                payload=payload,
+            ))
+
+
 @app.post("/api/partnerships/{partnership_id}/expenses", status_code=201)
 def create_partnership_expense(partnership_id: UUID, data: dict, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     _partnership_access(db, partnership_id, user)
@@ -900,6 +935,9 @@ def create_partnership_expense(partnership_id: UUID, data: dict, user: Principal
         created_by=user.id, business_name=business_name, description=description,
         amount=amount, expense_date=expense_date)
     db.add(item)
+    db.flush()
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    _sync_partnership_expense_to_business_expenses(db, item, member_ids)
     db.commit()
     return {"ok": True, "expense_id": str(item.id)}
 
@@ -926,6 +964,8 @@ def update_partnership_expense(partnership_id: UUID, expense_id: UUID, data: dic
     item.amount = amount
     item.expense_date = expense_date
     item.description = description
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    _sync_partnership_expense_to_business_expenses(db, item, member_ids)
     db.commit()
     return {"ok": True}
 
@@ -940,6 +980,8 @@ def delete_partnership_expense(partnership_id: UUID, expense_id: UUID,
         raise HTTPException(status_code=404, detail="Expense not found")
     if (user.role != "super_admin" or user.impersonating) and item.paid_by_tenant_id != user.tenant_id:
         raise HTTPException(status_code=403, detail="Partners can only delete expenses they personally paid")
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    _sync_partnership_expense_to_business_expenses(db, item, member_ids, delete=True)
     db.delete(item)
     db.commit()
     return {"ok": True}
