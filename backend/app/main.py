@@ -867,6 +867,12 @@ def partnership_ledger(partnership_id: UUID, user: Principal = Depends(current_u
     settlements = db.scalars(select(PartnershipSettlement).where(
         PartnershipSettlement.partnership_id == partnership_id).order_by(PartnershipSettlement.settlement_date.desc())).all()
     tenants = {str(t.id): t.name for t in db.scalars(select(Tenant)).all()}
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    # Backfill older ledger expenses so they also appear in each member's dashboard.
+    for expense in expenses:
+        _sync_partnership_expense_to_business_expenses(db, expense, member_ids)
+    if expenses:
+        db.commit()
     return {"partnership_id": str(partnership.id), "name": partnership.name,
             "business_name": partnership.business_name,
             "members": _partnership_summary(db, partnership_id),
