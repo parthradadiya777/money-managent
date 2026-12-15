@@ -91,9 +91,14 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
     final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
       title: const Text('Add shared expense'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Align(alignment: Alignment.centerLeft, child: Text('Business: ${p['business_name'] ?? ''}', style: const TextStyle(fontSize: 12, color: Colors.black54))),
+        const SizedBox(height: 10),
         TextField(controller: description, decoration: const InputDecoration(labelText: 'Expense description')),
+        const SizedBox(height: 10),
         TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Total amount ₹')),
+        const SizedBox(height: 10),
         TextField(controller: date, decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)')),
+        const SizedBox(height: 10),
         DropdownButtonFormField<String>(value: payer, decoration: const InputDecoration(labelText: 'Paid by'),
           items: members.map((m) => DropdownMenuItem(value: m['tenant_id'].toString(), child: Text(m['partner_name'].toString()))).toList(),
           onChanged: widget.isAdmin ? (v) => refresh(() => payer = v) : null),
