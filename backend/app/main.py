@@ -1019,7 +1019,7 @@ def create_partnership_expense(partnership_id: UUID, data: dict, user: Principal
     description = str(data.get("description", "")).strip()
     business_name = str(data.get("business_name", "")).strip()
     member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
-    if (user.role != "super_admin" or user.impersonating) and paid_by != user.tenant_id:
+    if user.role != "super_admin" and paid_by != user.tenant_id:
         raise HTTPException(status_code=403, detail="Partners can only record expenses they personally paid")
     if amount <= 0 or paid_by not in member_ids or not description or not business_name:
         raise HTTPException(status_code=422, detail="Expense details are invalid")
@@ -1043,7 +1043,7 @@ def update_partnership_expense(partnership_id: UUID, expense_id: UUID, data: dic
         PartnershipExpense.id == expense_id, PartnershipExpense.partnership_id == partnership_id))
     if not item:
         raise HTTPException(status_code=404, detail="Expense not found")
-    if (user.role != "super_admin" or user.impersonating) and item.paid_by_tenant_id != user.tenant_id:
+    if user.role != "super_admin" and item.paid_by_tenant_id != user.tenant_id:
         raise HTTPException(status_code=403, detail="Partners can only edit expenses they personally paid")
     try:
         amount = round(float(data.get("amount", item.amount)), 2)
@@ -1070,7 +1070,7 @@ def delete_partnership_expense(partnership_id: UUID, expense_id: UUID,
         PartnershipExpense.id == expense_id, PartnershipExpense.partnership_id == partnership_id))
     if not item:
         raise HTTPException(status_code=404, detail="Expense not found")
-    if (user.role != "super_admin" or user.impersonating) and item.paid_by_tenant_id != user.tenant_id:
+    if user.role != "super_admin" and item.paid_by_tenant_id != user.tenant_id:
         raise HTTPException(status_code=403, detail="Partners can only delete expenses they personally paid")
     member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
     _sync_partnership_expense_to_business_expenses(db, item, member_ids, delete=True)
