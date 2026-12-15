@@ -173,7 +173,8 @@ class CloudSyncService {
 
 
   Future<List<Map<String, dynamic>>> listPartnerships() async {
-    final response = await http.get(_uri('/api/partnerships'), headers: _headers);
+    final response = await http.get(_uri('/api/partnerships'), headers: _headers)
+        .timeout(const Duration(seconds: 20));
     final data = _decode(response);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(data['detail'] ?? 'Could not load partnership ledgers');
