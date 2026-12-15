@@ -459,7 +459,6 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
         Text('Shared expenses, partner contributions and settlement balances', style: TextStyle(fontSize: 12, color: Colors.black54)),
       ])),
       IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
-      if (widget.isAdmin) FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add), label: const Text('New Partnership')),
     ]),
     const SizedBox(height: 14),
     if (loading) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
