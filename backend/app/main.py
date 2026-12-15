@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from .config import settings
 from .database import Base, engine, get_db, SessionLocal
-from .models import Tenant, User, Partner, BusinessRecord, AuditLog, AdminAccessLog, UserSecurity, PartnerBackupDelivery, ActivityEvent
+from .models import Tenant, User, Partner, BusinessRecord, AuditLog, AdminAccessLog, UserSecurity, PartnerBackupDelivery, ActivityEvent, Partnership, PartnershipMember, PartnershipExpense, PartnershipSettlement
 from .partner_backup import start_backup_scheduler, stop_backup_scheduler
 from .schemas import RegisterIn, LoginIn, PartnerCreateIn, PartnerUpdateIn, PasswordResetIn, PasswordChangeIn, RecordIn, RecordBatchIn
 from .security import hash_password, verify_password, create_access_token, decode_access_token
@@ -846,3 +846,298 @@ def remove_record(record_id: str, background_tasks: BackgroundTasks, user: Princ
     queued = _activity_email_allowed(user, "delete", record_id, item.module)
     if queued: background_tasks.add_task(_send_activity_emails_background, [str(event.id)])
     return {"ok": True, "activity_logged": True, "email_sent": False, "email_queued": queued}
+
+
+def _partnership_members(db: Session, partnership_id: UUID):
+    rows = db.execute(
+        select(PartnershipMember, Tenant)
+        .join(Tenant, Tenant.id == PartnershipMember.tenant_id)
+        .where(PartnershipMember.partnership_id == partnership_id)
+    ).all()
+    return rows
+
+
+def _partnership_access(db: Session, partnership_id: UUID, user: Principal):
+    partnership = db.get(Partnership, partnership_id)
+    if not partnership or partnership.status != "active":
+        raise HTTPException(status_code=404, detail="Partnership not found")
+    if user.role == "super_admin" and not user.impersonating:
+        return partnership
+    member = db.scalar(select(PartnershipMember).where(
+        PartnershipMember.partnership_id == partnership_id,
+        PartnershipMember.tenant_id == user.tenant_id,
+    ))
+    if not member:
+        raise HTTPException(status_code=403, detail="You are not a member of this partnership")
+    return partnership
+
+
+def _partnership_summary(db: Session, partnership_id: UUID):
+    members = _partnership_members(db, partnership_id)
+    balances = {str(member.tenant_id): 0.0 for member, _ in members}
+    for expense in db.scalars(select(PartnershipExpense).where(PartnershipExpense.partnership_id == partnership_id)).all():
+        payer = str(expense.paid_by_tenant_id)
+        balances[payer] = balances.get(payer, 0.0) + float(expense.amount)
+        for member, _tenant in members:
+            balances[str(member.tenant_id)] -= round(float(expense.amount) * float(member.share_percent) / 100, 2)
+    for item in db.scalars(select(PartnershipSettlement).where(PartnershipSettlement.partnership_id == partnership_id)).all():
+        balances[str(item.from_tenant_id)] = balances.get(str(item.from_tenant_id), 0.0) - float(item.amount)
+        balances[str(item.to_tenant_id)] = balances.get(str(item.to_tenant_id), 0.0) + float(item.amount)
+    return [{"tenant_id": str(member.tenant_id), "partner_name": tenant.name,
+             "share_percent": float(member.share_percent),
+             "net_balance": round(balances[str(member.tenant_id)], 2)}
+            for member, tenant in members]
+
+
+@app.post("/api/admin/partnerships", status_code=201)
+def create_partnership(data: dict, admin: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    name = str(data.get("name", "")).strip()
+    business_name = str(data.get("business_name", "")).strip()
+    members = data.get("members")
+    if not name or not business_name or not isinstance(members, list) or len(members) < 2:
+        raise HTTPException(status_code=422, detail="Name, business name and at least two partners are required")
+    parsed = []
+    seen = set()
+    for item in members:
+        try:
+            tenant_id = UUID(str(item.get("tenant_id")))
+            share = float(item.get("share_percent"))
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(status_code=422, detail="Each partner needs a valid tenant ID and share percentage")
+        if tenant_id in seen or not 0 < share <= 100:
+            raise HTTPException(status_code=422, detail="Partner entries must be unique and shares must be between 0 and 100")
+        partner = _partner_for_tenant(db, tenant_id)
+        if not partner or partner.status != "active":
+            raise HTTPException(status_code=422, detail="All selected partners must be active")
+        seen.add(tenant_id)
+        parsed.append((tenant_id, share))
+    if round(sum(x[1] for x in parsed), 2) != 100:
+        raise HTTPException(status_code=422, detail="Partner share percentages must total exactly 100")
+    if admin.role != "super_admin":
+        if admin.impersonating or admin.tenant_id is None:
+            raise HTTPException(status_code=403, detail="Only a partner logged into their own account can create a partnership")
+        if admin.tenant_id not in seen:
+            raise HTTPException(status_code=403, detail="A partner can create a partnership only when including their own account")
+    partnership = Partnership(name=name, business_name=business_name, created_by=admin.id)
+    db.add(partnership)
+    db.flush()
+    for tenant_id, share in parsed:
+        db.add(PartnershipMember(partnership_id=partnership.id, tenant_id=tenant_id, share_percent=share))
+    db.commit()
+    return {"partnership_id": str(partnership.id), "name": name, "business_name": business_name,
+            "members": _partnership_summary(db, partnership.id)}
+
+
+@app.get("/api/partnerships")
+def list_partnerships(user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    query = select(Partnership).where(Partnership.status == "active")
+    if user.role != "super_admin" or user.impersonating:
+        query = query.join(PartnershipMember, PartnershipMember.partnership_id == Partnership.id).where(
+            PartnershipMember.tenant_id == user.tenant_id)
+    partnerships = db.scalars(query.order_by(Partnership.created_at.desc())).all()
+    result = []
+    for p in partnerships:
+        result.append({"partnership_id": str(p.id), "name": p.name, "business_name": p.business_name,
+                       "members": _partnership_summary(db, p.id)})
+    return {"partnerships": result}
+
+
+@app.get("/api/partnerships/{partnership_id}/ledger")
+def partnership_ledger(partnership_id: UUID, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    partnership = _partnership_access(db, partnership_id, user)
+    expenses = db.scalars(select(PartnershipExpense).where(
+        PartnershipExpense.partnership_id == partnership_id).order_by(PartnershipExpense.expense_date.desc())).all()
+    settlements = db.scalars(select(PartnershipSettlement).where(
+        PartnershipSettlement.partnership_id == partnership_id).order_by(PartnershipSettlement.settlement_date.desc())).all()
+    tenants = {str(t.id): t.name for t in db.scalars(select(Tenant)).all()}
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    # Backfill older ledger expenses so they also appear in each member's dashboard.
+    for expense in expenses:
+        _sync_partnership_expense_to_business_expenses(db, expense, member_ids)
+    if expenses:
+        db.commit()
+    return {"partnership_id": str(partnership.id), "name": partnership.name,
+            "business_name": partnership.business_name,
+            "members": _partnership_summary(db, partnership_id),
+            "expenses": [{"id": str(x.id), "date": x.expense_date.date().isoformat(),
+                          "business_name": x.business_name, "description": x.description,
+                          "amount": float(x.amount), "paid_by_tenant_id": str(x.paid_by_tenant_id),
+                          "paid_by": tenants.get(str(x.paid_by_tenant_id), "")} for x in expenses],
+            "settlements": [{"id": str(x.id), "date": x.settlement_date.date().isoformat(),
+                             "from_tenant_id": str(x.from_tenant_id), "from_partner": tenants.get(str(x.from_tenant_id), ""),
+                             "to_tenant_id": str(x.to_tenant_id), "to_partner": tenants.get(str(x.to_tenant_id), ""),
+                             "amount": float(x.amount), "notes": x.notes} for x in settlements]}
+
+
+def _sync_partnership_expense_to_business_expenses(db: Session, item: PartnershipExpense, member_ids: set[UUID], delete: bool = False):
+    """Record the shared expense once, in the actual payer's Bank Debit only."""
+    record_id = f"partnership-expense-{item.id}"
+    # Remove any mirrored copies from all non-payer partner tenants to prevent double counting.
+    for tenant_id in member_ids:
+        record = db.scalar(select(BusinessRecord).where(
+            BusinessRecord.tenant_id == tenant_id,
+            BusinessRecord.record_id == record_id,
+        ))
+        if delete or tenant_id != item.paid_by_tenant_id:
+            if record:
+                db.delete(record)
+            continue
+        payer = db.get(Tenant, tenant_id)
+        business_label = item.business_name or "Partnership"
+        payload = {
+            "Date": item.expense_date.date().isoformat(),
+            "Payment Account": f"Partnership - {business_label}",
+            "Expense": float(item.amount),
+            "Details": f"{item.description} | Partnership: {business_label} | Paid by: {payer.name if payer else 'Partner'}",
+            "Payment Mode": "Partnership",
+            "_syncId": record_id,
+            "_partnershipExpenseId": str(item.id),
+            "_partnershipId": str(item.partnership_id),
+            "_isPartnershipExpense": True,
+        }
+        if record:
+            record.module = "Expenses"
+            record.payload = payload
+        else:
+            db.add(BusinessRecord(
+                tenant_id=tenant_id,
+                record_id=record_id,
+                module="Expenses",
+                payload=payload,
+            ))
+
+
+@app.post("/api/partnerships/{partnership_id}/expenses", status_code=201)
+def create_partnership_expense(partnership_id: UUID, data: dict, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    _partnership_access(db, partnership_id, user)
+    try:
+        amount = round(float(data.get("amount")), 2)
+        paid_by = UUID(str(data.get("paid_by_tenant_id")))
+        expense_date = datetime.fromisoformat(str(data.get("date")))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="Valid amount, paying partner and date are required")
+    description = str(data.get("description", "")).strip()
+    business_name = str(data.get("business_name", "")).strip()
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    if (user.role != "super_admin" or user.impersonating) and paid_by != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only record expenses they personally paid")
+    if amount <= 0 or paid_by not in member_ids or not description or not business_name:
+        raise HTTPException(status_code=422, detail="Expense details are invalid")
+    item = PartnershipExpense(partnership_id=partnership_id, paid_by_tenant_id=paid_by,
+        created_by=user.id, business_name=business_name, description=description,
+        amount=amount, expense_date=expense_date)
+    db.add(item)
+    db.flush()
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    _sync_partnership_expense_to_business_expenses(db, item, member_ids)
+    db.commit()
+    return {"ok": True, "expense_id": str(item.id)}
+
+
+
+@app.put("/api/partnerships/{partnership_id}/expenses/{expense_id}")
+def update_partnership_expense(partnership_id: UUID, expense_id: UUID, data: dict,
+                              user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    _partnership_access(db, partnership_id, user)
+    item = db.scalar(select(PartnershipExpense).where(
+        PartnershipExpense.id == expense_id, PartnershipExpense.partnership_id == partnership_id))
+    if not item:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    if (user.role != "super_admin" or user.impersonating) and item.paid_by_tenant_id != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only edit expenses they personally paid")
+    try:
+        amount = round(float(data.get("amount", item.amount)), 2)
+        expense_date = datetime.fromisoformat(str(data.get("date", item.expense_date.date().isoformat())))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="Valid amount and date are required")
+    description = str(data.get("description", item.description)).strip()
+    if amount <= 0 or not description:
+        raise HTTPException(status_code=422, detail="Expense details are invalid")
+    item.amount = amount
+    item.expense_date = expense_date
+    item.description = description
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    _sync_partnership_expense_to_business_expenses(db, item, member_ids)
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/partnerships/{partnership_id}/expenses/{expense_id}")
+def delete_partnership_expense(partnership_id: UUID, expense_id: UUID,
+                               user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    _partnership_access(db, partnership_id, user)
+    item = db.scalar(select(PartnershipExpense).where(
+        PartnershipExpense.id == expense_id, PartnershipExpense.partnership_id == partnership_id))
+    if not item:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    if (user.role != "super_admin" or user.impersonating) and item.paid_by_tenant_id != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only delete expenses they personally paid")
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    _sync_partnership_expense_to_business_expenses(db, item, member_ids, delete=True)
+    db.delete(item)
+    db.commit()
+    return {"ok": True}
+
+
+@app.put("/api/partnerships/{partnership_id}/settlements/{settlement_id}")
+def update_partnership_settlement(partnership_id: UUID, settlement_id: UUID, data: dict,
+                                  user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    _partnership_access(db, partnership_id, user)
+    item = db.scalar(select(PartnershipSettlement).where(
+        PartnershipSettlement.id == settlement_id, PartnershipSettlement.partnership_id == partnership_id))
+    if not item:
+        raise HTTPException(status_code=404, detail="Settlement not found")
+    if (user.role != "super_admin" or user.impersonating) and item.from_tenant_id != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only edit settlements they paid")
+    try:
+        amount = round(float(data.get("amount", item.amount)), 2)
+        settlement_date = datetime.fromisoformat(str(data.get("date", item.settlement_date.date().isoformat())))
+        to_id = UUID(str(data.get("to_tenant_id", item.to_tenant_id)))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="Valid amount, receiving partner and date are required")
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    if amount <= 0 or to_id == item.from_tenant_id or to_id not in member_ids:
+        raise HTTPException(status_code=422, detail="Settlement details are invalid")
+    item.amount = amount
+    item.settlement_date = settlement_date
+    item.to_tenant_id = to_id
+    item.notes = str(data.get("notes", item.notes)).strip()
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/partnerships/{partnership_id}/settlements/{settlement_id}")
+def delete_partnership_settlement(partnership_id: UUID, settlement_id: UUID,
+                                  user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    _partnership_access(db, partnership_id, user)
+    item = db.scalar(select(PartnershipSettlement).where(
+        PartnershipSettlement.id == settlement_id, PartnershipSettlement.partnership_id == partnership_id))
+    if not item:
+        raise HTTPException(status_code=404, detail="Settlement not found")
+    if (user.role != "super_admin" or user.impersonating) and item.from_tenant_id != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only delete settlements they paid")
+    db.delete(item)
+    db.commit()
+    return {"ok": True}
+
+@app.post("/api/partnerships/{partnership_id}/settlements", status_code=201)
+def create_partnership_settlement(partnership_id: UUID, data: dict, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    _partnership_access(db, partnership_id, user)
+    try:
+        amount = round(float(data.get("amount")), 2)
+        from_id = UUID(str(data.get("from_tenant_id")))
+        to_id = UUID(str(data.get("to_tenant_id")))
+        settlement_date = datetime.fromisoformat(str(data.get("date")))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="Valid amount, partners and date are required")
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    if (user.role != "super_admin" or user.impersonating) and from_id != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only record settlements paid from their own workspace")
+    if amount <= 0 or from_id == to_id or from_id not in member_ids or to_id not in member_ids:
+        raise HTTPException(status_code=422, detail="Settlement details are invalid")
+    item = PartnershipSettlement(partnership_id=partnership_id, from_tenant_id=from_id,
+        to_tenant_id=to_id, created_by=user.id, amount=amount,
+        settlement_date=settlement_date, notes=str(data.get("notes", "")).strip())
+    db.add(item)
+    db.commit()
+    return {"ok": True, "settlement_id": str(item.id)}
