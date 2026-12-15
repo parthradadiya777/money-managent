@@ -220,4 +220,90 @@ class CloudSyncService {
       return {'detail': response.body.isEmpty ? 'Unexpected server response' : response.body};
     }
   }
+
+  Future<List<Map<String, dynamic>>> listPartnerships() async {
+    final response = await http.get(_uri('/api/partnerships'), headers: _headers)
+        .timeout(const Duration(seconds: 20));
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not load partnership ledgers');
+    }
+    return (data['partnerships'] as List? ?? [])
+        .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  Future<Map<String, dynamic>> getPartnershipLedger(String partnershipId) async {
+    final response = await http.get(
+      _uri('/api/partnerships/$partnershipId/ledger'), headers: _headers);
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not load partnership ledger');
+    }
+    return data;
+  }
+
+  Future<void> addPartnershipExpense(String partnershipId, Map<String, dynamic> expense) async {
+    final response = await http.post(
+      _uri('/api/partnerships/$partnershipId/expenses'),
+      headers: _headers, body: jsonEncode(expense));
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not save shared expense');
+    }
+  }
+
+  Future<void> updatePartnershipExpense(String partnershipId, String expenseId, Map<String, dynamic> expense) async {
+    final response = await http.put(_uri('/api/partnerships/$partnershipId/expenses/$expenseId'),
+      headers: _headers, body: jsonEncode(expense));
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not update shared expense');
+    }
+  }
+
+  Future<void> deletePartnershipExpense(String partnershipId, String expenseId) async {
+    final response = await http.delete(_uri('/api/partnerships/$partnershipId/expenses/$expenseId'), headers: _headers);
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not delete shared expense');
+    }
+  }
+
+  Future<void> updatePartnershipSettlement(String partnershipId, String settlementId, Map<String, dynamic> settlement) async {
+    final response = await http.put(_uri('/api/partnerships/$partnershipId/settlements/$settlementId'),
+      headers: _headers, body: jsonEncode(settlement));
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not update settlement');
+    }
+  }
+
+  Future<void> deletePartnershipSettlement(String partnershipId, String settlementId) async {
+    final response = await http.delete(_uri('/api/partnerships/$partnershipId/settlements/$settlementId'), headers: _headers);
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not delete settlement');
+    }
+  }
+
+  Future<void> addPartnershipSettlement(String partnershipId, Map<String, dynamic> settlement) async {
+    final response = await http.post(
+      _uri('/api/partnerships/$partnershipId/settlements'),
+      headers: _headers, body: jsonEncode(settlement));
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not save partner settlement');
+    }
+  }
+
+  Future<Map<String, dynamic>> createPartnership(Map<String, dynamic> payload) async {
+    final response = await http.post(
+      _uri('/api/admin/partnerships'), headers: _headers, body: jsonEncode(payload));
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not create partnership');
+    }
+    return data;
+  }
+
 }

@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'dart:typed_data';
 import 'cloud_sync.dart';
+import 'partnership_ledger.dart';
 import 'financial_calculations.dart';
 import 'myntra_label_parser.dart';
 import 'meesho_label_parser.dart';
@@ -109,7 +110,7 @@ class BusinessManagerApp extends StatelessWidget {
 }
 
 const platforms = ['Meesho', 'Myntra', 'Flipkart', 'Amazon', 'AJIO'];
-const modules = ['Dashboard','Daily Orders','Returns & RTO','Vendor Payments','Bank Received','Expenses','Financial Reports','Vendor Payment Transactions','Opening Balances'];
+const modules = ['Dashboard','Daily Orders','Returns & RTO','Vendor Payments','Bank Received','Expenses','Financial Reports','Vendor Payment Transactions','Opening Balances','Partnership Ledger'];
 const Map<String,List<String>> fields = {
  'Daily Orders':['Date','Platform','Firm / Account','Order ID','SKU / Product','Brand','Size','Color','Orders Qty','Gross Order Value','Delivered Qty','Delivered Sales','Commission / Fees','Shipping Fees','Other Deductions','Courier','AWB / Tracking No.','Customer','Pincode','Source PDF','PDF Page'],
  'Returns & RTO':['Date','Platform','RTO / Return','Details','Brand'],
@@ -852,10 +853,10 @@ class _BusinessHomeState extends State<BusinessHome> {
    Text('Partner Admin Portal',style:TextStyle(color:Color(0xFFB9B9B9),fontSize:12)),
   ])),
   const Divider(color:Color(0xFF333333)),
-  Expanded(child:ListView.builder(itemCount:8,itemBuilder:(c,index){
-   const visibleModules=[0,1,2,4,5,6,7,8];
+  Expanded(child:ListView.builder(itemCount:9,itemBuilder:(c,index){
+   const visibleModules=[0,1,2,4,5,6,7,8,9];
    final i=visibleModules[index];
-   final icons=[Icons.dashboard_rounded,Icons.shopping_bag,Icons.assignment_return,Icons.payments,Icons.account_balance,Icons.receipt_long,Icons.assessment,Icons.payment,Icons.account_balance_wallet];
+   final icons=[Icons.dashboard_rounded,Icons.shopping_bag,Icons.assignment_return,Icons.payments,Icons.account_balance,Icons.receipt_long,Icons.assessment,Icons.payment,Icons.account_balance_wallet,Icons.handshake];
    final active=selected==i;
    return ListTile(dense:true,selected:active,selectedTileColor:const Color(0xFF292313),leading:Icon(icons[i],color:active?const Color(0xFFFFC84D):const Color(0xFFB9B9B9),size:19),
     title:Text(_moduleTitle(modules[i]),style:TextStyle(color:active?Colors.white:const Color(0xFFB9C7E5),fontSize:13,fontWeight:active?FontWeight.w600:FontWeight.normal)),onTap:(){Scaffold.maybeOf(c)?.closeDrawer();setState(()=>selected=i);});
@@ -1693,6 +1694,13 @@ class _BusinessHomeState extends State<BusinessHome> {
  }
 
  Widget _modulePage(String module){
+  if(module=='Partnership Ledger') {
+   return PartnershipLedgerPage(
+    token: box.get('cloudToken') as String? ?? '',
+    isAdmin: box.get('cloudRole') == 'super_admin',
+    tenantId: box.get('cloudTenantId') as String?,
+   );
+  }
   final allData=module=='Vendor Payments'?_vendorPendingRowsAsOfPeriod():_periodRows(module),cols=fields[module]??[];
   final isDaily=module=='Daily Orders';
   final query=isDaily?_dailySearchController.text.trim().toLowerCase():'';
