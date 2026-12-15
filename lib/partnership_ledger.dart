@@ -85,6 +85,20 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
     name.dispose(); business.dispose(); shareA.dispose(); shareB.dispose();
   }
 
+  Future<void> _pickLedgerDate(BuildContext dialogContext, TextEditingController controller) async {
+    final current = DateTime.tryParse(controller.text) ?? DateTime.now();
+    final picked = await showDatePicker(
+      context: dialogContext,
+      initialDate: current,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: 'Select date',
+    );
+    if (picked != null) {
+      controller.text = '${picked.year.toString().padLeft(4, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+    }
+  }
+
   Future<void> _addExpense(Map<String, dynamic> p, List<Map<String, dynamic>> members) async {
     final description = TextEditingController();
     final amount = TextEditingController();
@@ -99,7 +113,7 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
         const SizedBox(height: 10),
         TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Total amount ₹')),
         const SizedBox(height: 10),
-        TextField(controller: date, decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)')),
+        TextField(controller: date, readOnly: true, onTap: () => _pickLedgerDate(ctx, date), decoration: const InputDecoration(labelText: 'Date', suffixIcon: Icon(Icons.calendar_month))),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(value: payer, decoration: const InputDecoration(labelText: 'Paid by'),
           items: members.map((m) => DropdownMenuItem(value: m['tenant_id'].toString(), child: Text(m['partner_name'].toString()))).toList(),
@@ -137,7 +151,7 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
           items: members.where((m) => m['tenant_id'].toString() != from).map((m) => DropdownMenuItem(value: m['tenant_id'].toString(), child: Text(m['partner_name'].toString()))).toList(),
           onChanged: (v) => refresh(() => to = v)),
         TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount ₹')),
-        TextField(controller: date, decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)')),
+        TextField(controller: date, readOnly: true, onTap: () => _pickLedgerDate(ctx, date), decoration: const InputDecoration(labelText: 'Date', suffixIcon: Icon(Icons.calendar_month))),
         TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes')),
       ]),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
