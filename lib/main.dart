@@ -12,6 +12,7 @@ import 'cloud_sync.dart';
 import 'financial_calculations.dart';
 import 'myntra_label_parser.dart';
 import 'meesho_label_parser.dart';
+import 'partnership_ledger.dart';
 
 Uint8List? brandLogoBytes;
 
@@ -567,7 +568,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   final wide=MediaQuery.of(context).size.width>850;
   return Scaffold(body:Row(children:[
    if(wide)_sideNav(),
-   Expanded(child:Column(children:[_topBar(),_periodFilterBar(),Expanded(child:selected==0?_dashboard():selected==6?_financialReportsPage():_modulePage(modules[selected])),if(!wide)_bottomNav()])),
+   Expanded(child:Column(children:[_topBar(),_periodFilterBar(),Expanded(child:selected==0?_dashboard():selected==9?PartnershipLedgerPage(token: box.get('cloudToken') as String? ?? '', isAdmin: box.get('cloudTenantId') == null && box.get('cloudToken') != null):selected==6?_financialReportsPage():_modulePage(modules[selected])),if(!wide)_bottomNav()])),
   ]));
  }
  Widget _sideNav()=>Container(width:235,color:const Color(0xFF080808),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -577,19 +578,19 @@ class _BusinessHomeState extends State<BusinessHome> {
    Text('Business Manager',style:TextStyle(color:Color(0xFFB9B9B9),fontSize:12)),
   ])),
   const Divider(color:Color(0xFF333333)),
-  Expanded(child:ListView.builder(itemCount:8,itemBuilder:(c,index){
-   const visibleModules=[0,1,2,4,5,6,7,8];
+  Expanded(child:ListView.builder(itemCount:9,itemBuilder:(c,index){
+   const visibleModules=[0,1,2,4,5,6,7,8,9];
    final i=visibleModules[index];
-   final icons=[Icons.dashboard_rounded,Icons.shopping_bag,Icons.assignment_return,Icons.payments,Icons.account_balance,Icons.receipt_long,Icons.assessment,Icons.payment,Icons.account_balance_wallet];
+   final icons=[Icons.dashboard_rounded,Icons.shopping_bag,Icons.assignment_return,Icons.payments,Icons.account_balance,Icons.receipt_long,Icons.assessment,Icons.payment,Icons.account_balance_wallet,Icons.handshake];
    final active=selected==i;
    return ListTile(dense:true,selected:active,selectedTileColor:const Color(0xFF292313),leading:Icon(icons[i],color:active?const Color(0xFFFFC84D):const Color(0xFFB9B9B9),size:19),
-    title:Text(_moduleTitle(modules[i]),style:TextStyle(color:active?Colors.white:const Color(0xFFB9C7E5),fontSize:13,fontWeight:active?FontWeight.w600:FontWeight.normal)),onTap:()=>setState(()=>selected=i));
+    title:Text(i==9?'Partnership Ledger':_moduleTitle(modules[i]),style:TextStyle(color:active?Colors.white:const Color(0xFFB9C7E5),fontSize:13,fontWeight:active?FontWeight.w600:FontWeight.normal)),onTap:()=>setState(()=>selected=i));
   })),
   const Padding(padding:EdgeInsets.all(16),child:Text('Multi Marketplace • Multi GST',style:TextStyle(color:Color(0xFF999999),fontSize:11))),
  ]));
  Widget _topBar()=>Container(height:70,padding:const EdgeInsets.symmetric(horizontal:22),color:Colors.white,child:Row(children:[
   if(MediaQuery.of(context).size.width<=850)const Icon(Icons.menu_rounded,color:Color(0xFF263B67)),
-  const SizedBox(width:8),Expanded(child:Text(selected==0?'Business Overview':_moduleTitle(modules[selected]),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:Color(0xFF17233D)))),
+  const SizedBox(width:8),Expanded(child:Text(selected==0?'Business Overview':selected==9?'Partnership Ledger':_moduleTitle(modules[selected]),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:Color(0xFF17233D)))),
   Chip(avatar:Icon(Icons.circle,size:9,color:_syncMessage=='Cloud synced'?Colors.green:Colors.orange),
    label:Text(Hive.box(hiveBoxName).get('cloudAdminPartnerName') != null
     ? 'Admin Mode • ${Hive.box(hiveBoxName).get('cloudAdminPartnerName')}'
@@ -623,6 +624,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   final choice=await showModalBottomSheet<int>(context:context,builder:(c)=>SafeArea(child:ListView(shrinkWrap:true,children:[
    const ListTile(title:Text('More sections',style:TextStyle(fontWeight:FontWeight.bold))),
    ...options.map((e)=>ListTile(leading:const Icon(Icons.folder_open),title:Text(e.value),onTap:()=>Navigator.pop(c,e.key))),
+   ListTile(leading:const Icon(Icons.handshake),title:const Text('Partnership Ledger'),onTap:()=>Navigator.pop(c,9)),
   ])));
   if(choice!=null&&mounted)setState(()=>selected=choice);
  }
