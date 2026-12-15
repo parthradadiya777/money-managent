@@ -245,7 +245,7 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
     PdfDocument? doc;
     try {
       doc = PdfDocument();
-      final page = doc.pages.add();
+      var page = doc.pages.add();
       final font = PdfStandardFont(PdfFontFamily.helvetica, 10);
       final heading = PdfStandardFont(PdfFontFamily.helvetica, 18, style: PdfFontStyle.bold);
       var y = 28.0;
@@ -256,7 +256,7 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
       page.graphics.drawString('SHARED EXPENSES', PdfStandardFont(PdfFontFamily.helvetica, 12, style: PdfFontStyle.bold), bounds: Rect.fromLTWH(24, y, 540, 20));
       y += 22;
       for (final e in expenses) {
-        if (y > 760) { final next = doc.pages.add(); y = 28; }
+        if (y > 760) { page = doc.pages.add(); y = 28; }
         page.graphics.drawString('${e['date']} | ${e['description']} | Paid by ${e['paid_by']} | Rs. ${e['amount']}', font,
           bounds: Rect.fromLTWH(24, y, 540, 22));
         y += 20;
@@ -265,7 +265,7 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
       page.graphics.drawString('PARTNER SETTLEMENTS', PdfStandardFont(PdfFontFamily.helvetica, 12, style: PdfFontStyle.bold), bounds: Rect.fromLTWH(24, y, 540, 20));
       y += 22;
       for (final e in settlements) {
-        if (y > 760) { doc.pages.add(); y = 28; }
+        if (y > 760) { page = doc.pages.add(); y = 28; }
         page.graphics.drawString('${e['date']} | ${e['from_partner']} to ${e['to_partner']} | Rs. ${e['amount']} | ${e['notes']}', font,
           bounds: Rect.fromLTWH(24, y, 540, 22));
         y += 20;
