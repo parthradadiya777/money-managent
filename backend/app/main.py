@@ -887,22 +887,25 @@ def partnership_ledger(partnership_id: UUID, user: Principal = Depends(current_u
 
 
 def _sync_partnership_expense_to_business_expenses(db: Session, item: PartnershipExpense, member_ids: set[UUID], delete: bool = False):
-    """Mirror one shared expense into each member's normal Expenses module using a stable ID."""
+    """Record the shared expense once, in the actual payer's Bank Debit only."""
     record_id = f"partnership-expense-{item.id}"
+    # Remove any mirrored copies from all non-payer partner tenants to prevent double counting.
     for tenant_id in member_ids:
         record = db.scalar(select(BusinessRecord).where(
             BusinessRecord.tenant_id == tenant_id,
             BusinessRecord.record_id == record_id,
         ))
-        if delete:
+        if delete or tenant_id != item.paid_by_tenant_id:
             if record:
                 db.delete(record)
             continue
+        payer = db.get(Tenant, tenant_id)
+        business_label = item.business_name or "Partnership"
         payload = {
             "Date": item.expense_date.date().isoformat(),
-            "Payment Account": "Partnership",
+            "Payment Account": f"Partnership - {business_label}",
             "Expense": float(item.amount),
-            "Details": f"{item.description} | Partnership: {item.business_name} | Paid by tenant: {item.paid_by_tenant_id}",
+            "Details": f"{item.description} | Partnership: {business_label} | Paid by: {payer.name if payer else 'Partner'}",
             "Payment Mode": "Partnership",
             "_syncId": record_id,
             "_partnershipExpenseId": str(item.id),
