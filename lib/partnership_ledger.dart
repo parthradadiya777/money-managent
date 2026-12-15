@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:excel/excel.dart';
 import 'package:file_saver/file_saver.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'cloud_sync.dart';
 
 class PartnershipLedgerPage extends StatefulWidget {
@@ -240,6 +241,46 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
     }
   }
 
+  Future<void> _exportLedgerPdf(Map<String, dynamic> ledger, List<Map<String, dynamic>> expenses, List<Map<String, dynamic>> settlements) async {
+    PdfDocument? doc;
+    try {
+      doc = PdfDocument();
+      final page = doc.pages.add();
+      final font = PdfStandardFont(PdfFontFamily.helvetica, 10);
+      final heading = PdfStandardFont(PdfFontFamily.helvetica, 18, style: PdfFontStyle.bold);
+      var y = 28.0;
+      page.graphics.drawString('Partnership Ledger', heading, bounds: Rect.fromLTWH(24, y, 540, 28));
+      y += 34;
+      page.graphics.drawString('${ledger['name']} • ${ledger['business_name']}', font, bounds: Rect.fromLTWH(24, y, 540, 20));
+      y += 30;
+      page.graphics.drawString('SHARED EXPENSES', PdfStandardFont(PdfFontFamily.helvetica, 12, style: PdfFontStyle.bold), bounds: Rect.fromLTWH(24, y, 540, 20));
+      y += 22;
+      for (final e in expenses) {
+        if (y > 760) { final next = doc.pages.add(); y = 28; }
+        page.graphics.drawString('${e['date']} | ${e['description']} | Paid by ${e['paid_by']} | Rs. ${e['amount']}', font,
+          bounds: Rect.fromLTWH(24, y, 540, 22));
+        y += 20;
+      }
+      y += 14;
+      page.graphics.drawString('PARTNER SETTLEMENTS', PdfStandardFont(PdfFontFamily.helvetica, 12, style: PdfFontStyle.bold), bounds: Rect.fromLTWH(24, y, 540, 20));
+      y += 22;
+      for (final e in settlements) {
+        if (y > 760) { doc.pages.add(); y = 28; }
+        page.graphics.drawString('${e['date']} | ${e['from_partner']} to ${e['to_partner']} | Rs. ${e['amount']} | ${e['notes']}', font,
+          bounds: Rect.fromLTWH(24, y, 540, 22));
+        y += 20;
+      }
+      final bytes = await doc.save();
+      await FileSaver.instance.saveFile(name: 'Partnership_Ledger_${DateTime.now().millisecondsSinceEpoch}',
+        bytes: Uint8List.fromList(bytes), fileExtension: 'pdf', mimeType: MimeType.pdf);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ledger PDF exported.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PDF export failed: $e')));
+    } finally {
+      doc?.dispose();
+    }
+  }
+
   Future<void> _open(Map<String, dynamic> partnership) async {
     final id = partnership['partnership_id'].toString();
     Map<String, dynamic> ledger;
@@ -312,6 +353,7 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
       ]))),
       actions: [
         TextButton(onPressed: () async { Navigator.pop(ctx); await _exportLedgerExcel(ledger, filteredExpenses, filteredSettlements); }, child: const Text('Export Excel')),
+        TextButton(onPressed: () async { Navigator.pop(ctx); await _exportLedgerPdf(ledger, filteredExpenses, filteredSettlements); }, child: const Text('Export PDF')),
         TextButton(onPressed: () async { Navigator.pop(ctx); await _addExpense(partnership, members); await _open(partnership); }, child: const Text('Add Expense')),
         TextButton(onPressed: () async { Navigator.pop(ctx); await _addSettlement(partnership, members); await _open(partnership); }, child: const Text('Settlement')),
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))
