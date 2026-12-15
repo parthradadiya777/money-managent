@@ -169,7 +169,7 @@ class _AuthGateState extends State<AuthGate> {
         if (tenantId.isEmpty || me['impersonating'] != true) {
           throw Exception('Partner session is no longer valid. Please sign in again.');
         }
-        await _openPartnerBox(tenantId, token);
+        await _openPartnerBox(tenantId, token, adminImpersonating: true);
         if (mounted) setState(() { loading = false; role = 'impersonating'; error = null; });
         return;
       }
@@ -184,11 +184,12 @@ class _AuthGateState extends State<AuthGate> {
       if (mounted) setState(() { loading = false; error = e.toString().replaceFirst('Exception: ', ''); });
     }
   }
-  Future<void> _openPartnerBox(String tenantId, String token) async {
+  Future<void> _openPartnerBox(String tenantId, String token, {bool adminImpersonating = false}) async {
     activeHiveBoxName = '${hiveBoxName}_$tenantId';
     final partnerBox = await Hive.openBox(activeHiveBoxName);
     await partnerBox.put('cloudToken', token);
     await partnerBox.put('cloudTenantId', tenantId);
+    await partnerBox.put('cloudRole', adminImpersonating ? 'super_admin' : 'partner');
     if (!partnerBox.containsKey('Masters')) {
       await partnerBox.put('Masters', [
         {'Record Type':'Platform','Name':'Meesho'},
@@ -547,6 +548,7 @@ class _AdminHomeState extends State<AdminHome> {
       final partnerBox = await Hive.openBox(activeHiveBoxName);
       await partnerBox.put('cloudToken', token);
       await partnerBox.put('cloudTenantId', tenantId);
+      await partnerBox.put('cloudRole', 'super_admin');
       if (!partnerBox.containsKey('Masters')) {
         await partnerBox.put('Masters', [
           {'Record Type':'Platform','Name':'Meesho'},
