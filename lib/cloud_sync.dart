@@ -202,6 +202,40 @@ class CloudSyncService {
     }
   }
 
+  Future<void> updatePartnershipExpense(String partnershipId, String expenseId, Map<String, dynamic> expense) async {
+    final response = await http.put(_uri('/api/partnerships/$partnershipId/expenses/$expenseId'),
+      headers: _headers, body: jsonEncode(expense));
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not update shared expense');
+    }
+  }
+
+  Future<void> deletePartnershipExpense(String partnershipId, String expenseId) async {
+    final response = await http.delete(_uri('/api/partnerships/$partnershipId/expenses/$expenseId'), headers: _headers);
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not delete shared expense');
+    }
+  }
+
+  Future<void> updatePartnershipSettlement(String partnershipId, String settlementId, Map<String, dynamic> settlement) async {
+    final response = await http.put(_uri('/api/partnerships/$partnershipId/settlements/$settlementId'),
+      headers: _headers, body: jsonEncode(settlement));
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not update settlement');
+    }
+  }
+
+  Future<void> deletePartnershipSettlement(String partnershipId, String settlementId) async {
+    final response = await http.delete(_uri('/api/partnerships/$partnershipId/settlements/$settlementId'), headers: _headers);
+    final data = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['detail'] ?? 'Could not delete settlement');
+    }
+  }
+
   Future<void> addPartnershipSettlement(String partnershipId, Map<String, dynamic> settlement) async {
     final response = await http.post(
       _uri('/api/partnerships/$partnershipId/settlements'),
