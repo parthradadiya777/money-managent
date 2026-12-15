@@ -1699,7 +1699,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   if(module=='Partnership Ledger') {
    return PartnershipLedgerPage(
     token: box.get('cloudToken') as String? ?? '',
-    isAdmin: box.get('cloudRole') == 'super_admin',
+    isAdmin: Hive.box(hiveBoxName).get('cloudAdminToken') != null,
     tenantId: box.get('cloudTenantId') as String?,
    );
   }
