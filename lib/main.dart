@@ -434,6 +434,91 @@ class _AdminHomeState extends State<AdminHome> {
     }
   }
 
+  Future<void> _createPartnership() async {
+    try {
+      final activePartners = (await api.listPartners())
+          .where((p) => p['status'] == 'active').toList();
+      if (!mounted) return;
+      if (activePartners.length < 2) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Create at least two active partners first.')),
+        );
+        return;
+      }
+      final name = TextEditingController();
+      final business = TextEditingController();
+      final shareA = TextEditingController(text: '60');
+      final shareB = TextEditingController(text: '40');
+      String? a = activePartners[0]['tenant_id'].toString();
+      String? b = activePartners[1]['tenant_id'].toString();
+      final ok = await showDialog<bool>(context: context, builder: (ctx) =>
+        StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
+          title: const Text('Create Partnership'),
+          content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: name, decoration: const InputDecoration(labelText: 'Partnership name')),
+              const SizedBox(height: 12),
+              TextField(controller: business, decoration: const InputDecoration(labelText: 'Business / Brand')),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: a, decoration: const InputDecoration(labelText: 'Partner 1'),
+                items: activePartners.map((p) => DropdownMenuItem(
+                  value: p['tenant_id'].toString(), child: Text(p['name'].toString()),
+                )).toList(), onChanged: (v) => refresh(() => a = v),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: shareA, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Partner 1 share %')),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: b, decoration: const InputDecoration(labelText: 'Partner 2'),
+                items: activePartners.map((p) => DropdownMenuItem(
+                  value: p['tenant_id'].toString(), child: Text(p['name'].toString()),
+                )).toList(), onChanged: (v) => refresh(() => b = v),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: shareB, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Partner 2 share %')),
+              const SizedBox(height: 8),
+              const Text('Both shares must total 100%.', style: TextStyle(color: Colors.black54)),
+            ],
+          ))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Create Partnership')),
+          ],
+        )),
+      );
+      if (ok == true) {
+        final x = double.tryParse(shareA.text.trim());
+        final y = double.tryParse(shareB.text.trim());
+        if (a == null || b == null || a == b || x == null || y == null ||
+            (x + y - 100).abs() > .001 || name.text.trim().isEmpty || business.text.trim().isEmpty) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Select two different partners and enter valid shares totalling 100%.')),
+          );
+        } else {
+          await api.createPartnership({
+            'name': name.text.trim(),
+            'business_name': business.text.trim(),
+            'members': [
+              {'tenant_id': a, 'share_percent': x},
+              {'tenant_id': b, 'share_percent': y},
+            ],
+          });
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Partnership created. It is now available in both partner ledgers.')),
+          );
+        }
+      }
+      name.dispose(); business.dispose(); shareA.dispose(); shareB.dispose();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not create partnership: ${e.toString().replaceFirst('Exception: ', '')}')),
+      );
+    }
+  }
+
   Future<void> _createPartner() async {
     final name = TextEditingController();
     final login = TextEditingController();
@@ -597,6 +682,7 @@ class _AdminHomeState extends State<AdminHome> {
           Wrap(spacing: 8, runSpacing: 8, children: [
             OutlinedButton.icon(onPressed: _showPartnerActivity, icon: const Icon(Icons.history), label: const Text('Partner Activity')),
             OutlinedButton.icon(onPressed: _showSystemActivity, icon: const Icon(Icons.notifications_active_outlined), label: const Text('All Activity')),
+            OutlinedButton.icon(onPressed: _createPartnership, icon: const Icon(Icons.handshake), label: const Text('Create Partnership')),
             FilledButton.icon(onPressed: _createPartner, icon: const Icon(Icons.add), label: const Text('Add Partner')),
           ]),
         ]),
