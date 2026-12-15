@@ -306,11 +306,4 @@ class CloudSyncService {
     return data;
   }
 
-  Map<String, dynamic> _decode(http.Response response) {
-    try {
-      return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
-    } catch (_) {
-      return {'detail': response.body.isEmpty ? 'Unexpected server response' : response.body};
-    }
-  }
 }
