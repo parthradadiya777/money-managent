@@ -568,7 +568,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   final wide=MediaQuery.of(context).size.width>850;
   return Scaffold(body:Row(children:[
    if(wide)_sideNav(),
-   Expanded(child:Column(children:[_topBar(),_periodFilterBar(),Expanded(child:selected==0?_dashboard():selected==9?PartnershipLedgerPage(token: box.get('cloudToken') as String? ?? '', isAdmin: box.get('cloudTenantId') == null && box.get('cloudToken') != null, tenantId: box.get('cloudTenantId') as String?):selected==6?_financialReportsPage():_modulePage(modules[selected])),if(!wide)_bottomNav()])),
+   Expanded(child:Column(children:[_topBar(),_periodFilterBar(),Expanded(child:selected==0?_dashboard():selected==9?PartnershipLedgerPage(token: box.get('cloudToken') as String? ?? '', isAdmin: box.get('cloudRole') == 'super_admin' && box.get('cloudImpersonating') != true, tenantId: box.get('cloudImpersonating') == true ? box.get('cloudTenantId') as String? : null):selected==6?_financialReportsPage():_modulePage(modules[selected])),if(!wide)_bottomNav()])),
   ]));
  }
  Widget _sideNav()=>Container(width:235,color:const Color(0xFF080808),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
