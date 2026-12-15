@@ -552,6 +552,8 @@ def create_partnership_expense(partnership_id: UUID, data: dict, user: Principal
     description = str(data.get("description", "")).strip()
     business_name = str(data.get("business_name", "")).strip()
     member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    if (user.role != "super_admin" or user.impersonating) and paid_by != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only record expenses they personally paid")
     if amount <= 0 or paid_by not in member_ids or not description or not business_name:
         raise HTTPException(status_code=422, detail="Expense details are invalid")
     item = PartnershipExpense(partnership_id=partnership_id, paid_by_tenant_id=paid_by,
@@ -573,6 +575,8 @@ def create_partnership_settlement(partnership_id: UUID, data: dict, user: Princi
     except (ValueError, TypeError):
         raise HTTPException(status_code=422, detail="Valid amount, partners and date are required")
     member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    if (user.role != "super_admin" or user.impersonating) and from_id != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only record settlements paid from their own workspace")
     if amount <= 0 or from_id == to_id or from_id not in member_ids or to_id not in member_ids:
         raise HTTPException(status_code=422, detail="Settlement details are invalid")
     item = PartnershipSettlement(partnership_id=partnership_id, from_tenant_id=from_id,
