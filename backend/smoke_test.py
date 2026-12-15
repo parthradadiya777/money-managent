@@ -81,9 +81,13 @@ def main():
     assert not any(x["record_id"] == RECORD_ID for x in partner_b_records.get("records", [])), partner_b_records
     try:
         call("DELETE", "/api/records/" + quote(RECORD_ID, safe=""), token=token_b)
-        raise AssertionError("Partner B unexpectedly deleted Partner A's record")
     except RuntimeError as exc:
+        # A tenant-scoped API may return 404 for another tenant's record.
         assert "404" in str(exc), str(exc)
+    # Some APIs use idempotent deletes and return 200 for a missing tenant-local
+    # record. In either case, Partner A's original record must remain untouched.
+    _, after_partner_b_delete = call("GET", "/api/records", token=token)
+    assert any(x["record_id"] == RECORD_ID for x in after_partner_b_delete.get("records", [])), after_partner_b_delete
 
     call("DELETE", "/api/records/" + quote(RECORD_ID, safe=""), token=token)
     _, after_delete = call("GET", "/api/records", token=token)
