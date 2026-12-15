@@ -4,7 +4,8 @@ import 'cloud_sync.dart';
 class PartnershipLedgerPage extends StatefulWidget {
   final String token;
   final bool isAdmin;
-  const PartnershipLedgerPage({super.key, required this.token, required this.isAdmin});
+  final String? tenantId;
+  const PartnershipLedgerPage({super.key, required this.token, required this.isAdmin, this.tenantId});
   @override
   State<PartnershipLedgerPage> createState() => _PartnershipLedgerPageState();
 }
@@ -82,6 +83,72 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
     name.dispose(); business.dispose(); shareA.dispose(); shareB.dispose();
   }
 
+  Future<void> _addExpense(Map<String, dynamic> p, List<Map<String, dynamic>> members) async {
+    final description = TextEditingController();
+    final amount = TextEditingController();
+    final date = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
+    String? payer = widget.tenantId ?? members.first['tenant_id'].toString();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
+      title: const Text('Add shared expense'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: description, decoration: const InputDecoration(labelText: 'Expense description')),
+        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Total amount ₹')),
+        TextField(controller: date, decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)')),
+        DropdownButtonFormField<String>(value: payer, decoration: const InputDecoration(labelText: 'Paid by'),
+          items: members.map((m) => DropdownMenuItem(value: m['tenant_id'].toString(), child: Text(m['partner_name'].toString()))).toList(),
+          onChanged: widget.isAdmin ? (v) => refresh(() => payer = v) : null),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save expense'))],
+    )));
+    if (ok == true) {
+      try {
+        await api.addPartnershipExpense(p['partnership_id'].toString(), {
+          'description': description.text.trim(), 'amount': double.parse(amount.text.trim()),
+          'date': date.text.trim(), 'business_name': p['business_name'], 'paid_by_tenant_id': payer,
+        });
+        await _load();
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Shared expense saved.')));
+      } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Expense failed: ' + e.toString()))); }
+    }
+    description.dispose(); amount.dispose(); date.dispose();
+  }
+
+  Future<void> _addSettlement(Map<String, dynamic> p, List<Map<String, dynamic>> members) async {
+    final amount = TextEditingController();
+    final date = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
+    final notes = TextEditingController();
+    String? from = widget.tenantId ?? members.first['tenant_id'].toString();
+    String? to = members.firstWhere((m) => m['tenant_id'].toString() != from)['tenant_id'].toString();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
+      title: const Text('Record partner settlement'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        DropdownButtonFormField<String>(value: from, decoration: const InputDecoration(labelText: 'Paid by partner'),
+          items: members.map((m) => DropdownMenuItem(value: m['tenant_id'].toString(), child: Text(m['partner_name'].toString()))).toList(),
+          onChanged: widget.isAdmin ? (v) => refresh(() { from = v; if (to == from) to = members.firstWhere((m) => m['tenant_id'].toString() != from)['tenant_id'].toString(); }) : null),
+        DropdownButtonFormField<String>(value: to, decoration: const InputDecoration(labelText: 'Paid to partner'),
+          items: members.where((m) => m['tenant_id'].toString() != from).map((m) => DropdownMenuItem(value: m['tenant_id'].toString(), child: Text(m['partner_name'].toString()))).toList(),
+          onChanged: (v) => refresh(() => to = v)),
+        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount ₹')),
+        TextField(controller: date, decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)')),
+        TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes')),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save settlement'))],
+    )));
+    if (ok == true) {
+      try {
+        await api.addPartnershipSettlement(p['partnership_id'].toString(), {
+          'from_tenant_id': from, 'to_tenant_id': to, 'amount': double.parse(amount.text.trim()),
+          'date': date.text.trim(), 'notes': notes.text.trim(),
+        });
+        await _load();
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Partner settlement saved.')));
+      } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Settlement failed: ' + e.toString()))); }
+    }
+    amount.dispose(); date.dispose(); notes.dispose();
+  }
+
   Future<void> _open(Map<String, dynamic> partnership) async {
     final id = partnership['partnership_id'].toString();
     Map<String, dynamic> ledger;
@@ -113,7 +180,11 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
           subtitle: Text(e['date'].toString() + ' • ' + e['notes'].toString()),
           trailing: Text('₹' + e['amount'].toString()))),
       ]))),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      actions: [
+        TextButton(onPressed: () async { Navigator.pop(ctx); await _addExpense(partnership, members); await _open(partnership); }, child: const Text('Add Expense')),
+        TextButton(onPressed: () async { Navigator.pop(ctx); await _addSettlement(partnership, members); await _open(partnership); }, child: const Text('Settlement')),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))
+      ],
     ));
   }
 
