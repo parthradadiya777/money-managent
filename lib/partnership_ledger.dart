@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:excel/excel.dart';
+import 'package:file_saver/file_saver.dart';
 import 'cloud_sync.dart';
 
 class PartnershipLedgerPage extends StatefulWidget {
@@ -168,6 +170,73 @@ class _PartnershipLedgerPageState extends State<PartnershipLedgerPage> {
       } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Settlement failed: ' + e.toString()))); }
     }
     amount.dispose(); date.dispose(); notes.dispose();
+  }
+
+  Future<void> _deleteEntry(String partnershipId, String entryId, bool isExpense) async {
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Confirm delete'),
+      content: const Text('This entry will be removed and partner balances will be recalculated. Continue?'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete'))],
+    ));
+    if (ok != true) return;
+    try {
+      if (isExpense) {
+        await api.deletePartnershipExpense(partnershipId, entryId);
+      } else {
+        await api.deletePartnershipSettlement(partnershipId, entryId);
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Entry deleted.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+    }
+  }
+
+  Future<void> _editExpense(Map<String, dynamic> partnership, Map<String, dynamic> entry) async {
+    final description = TextEditingController(text: entry['description'].toString());
+    final amount = TextEditingController(text: entry['amount'].toString());
+    final date = TextEditingController(text: entry['date'].toString());
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Edit expense'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: description, decoration: const InputDecoration(labelText: 'Description')),
+        TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount ₹')),
+        TextField(controller: date, readOnly: true, onTap: () => _pickLedgerDate(ctx, date), decoration: const InputDecoration(labelText: 'Date', suffixIcon: Icon(Icons.calendar_month))),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save'))],
+    ));
+    if (ok == true) {
+      try {
+        await api.updatePartnershipExpense(partnership['partnership_id'].toString(), entry['id'].toString(),
+          {'description': description.text.trim(), 'amount': double.parse(amount.text), 'date': date.text});
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Expense updated.')));
+      } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e'))); }
+    }
+    description.dispose(); amount.dispose(); date.dispose();
+  }
+
+  Future<void> _exportLedgerExcel(Map<String, dynamic> ledger, List<Map<String, dynamic>> expenses, List<Map<String, dynamic>> settlements) async {
+    try {
+      final book = Excel.createExcel();
+      final sheet = book['Partnership Ledger'];
+      sheet.appendRow([TextCellValue('Partnership'), TextCellValue(ledger['name'].toString())]);
+      sheet.appendRow([TextCellValue('Business'), TextCellValue(ledger['business_name'].toString())]);
+      sheet.appendRow([TextCellValue('Type'), TextCellValue('Date'), TextCellValue('Description / Partner'), TextCellValue('Amount'), TextCellValue('Paid by / To')]);
+      for (final e in expenses) {
+        sheet.appendRow([TextCellValue('Expense'), TextCellValue(e['date'].toString()), TextCellValue(e['description'].toString()), DoubleCellValue((e['amount'] as num).toDouble()), TextCellValue(e['paid_by'].toString())]);
+      }
+      for (final e in settlements) {
+        sheet.appendRow([TextCellValue('Settlement'), TextCellValue(e['date'].toString()), TextCellValue(e['from_partner'].toString() + ' → ' + e['to_partner'].toString()), DoubleCellValue((e['amount'] as num).toDouble()), TextCellValue(e['notes'].toString())]);
+      }
+      final bytes = book.encode();
+      if (bytes == null) throw Exception('Could not create Excel file');
+      await FileSaver.instance.saveFile(name: 'Partnership_Ledger_${DateTime.now().millisecondsSinceEpoch}',
+        bytes: Uint8List.fromList(bytes), fileExtension: 'xlsx', mimeType: MimeType.microsoftExcel);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ledger Excel exported.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Excel export failed: $e')));
+    }
   }
 
   Future<void> _open(Map<String, dynamic> partnership) async {
