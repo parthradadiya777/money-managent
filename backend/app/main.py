@@ -675,7 +675,41 @@ def list_records(module: str | None = None, limit: int = 1000, offset: int = 0, 
     if module:
         query = query.where(BusinessRecord.module == module)
     items = db.scalars(query.order_by(BusinessRecord.updated_at.desc()).offset(safe_offset).limit(safe_limit)).all()
-    return {"records": [{"record_id": x.record_id, "module": x.module, "payload": x.payload, "updated_at": x.updated_at.isoformat()} for x in items], "limit": safe_limit, "offset": safe_offset}
+    records = [{"record_id": x.record_id, "module": x.module, "payload": x.payload, "updated_at": x.updated_at.isoformat()} for x in items]
+
+    # Partnership expenses are authoritative shared-ledger entries. Project them into
+    # the payer's Expenses feed as a fallback, even if a mirrored BusinessRecord was
+    # not created or an older client has not synced it yet.
+    if module in (None, "Expenses"):
+        shared_expenses = db.scalars(
+            select(PartnershipExpense).where(PartnershipExpense.paid_by_tenant_id == user.tenant_id)
+            .order_by(PartnershipExpense.expense_date.desc())
+        ).all()
+        existing_ids = {x["record_id"] for x in records}
+        payer = db.get(Tenant, user.tenant_id)
+        for expense in shared_expenses:
+            record_id = f"partnership-expense-{expense.id}"
+            if record_id in existing_ids:
+                continue
+            partnership = db.get(Partnership, expense.partnership_id)
+            business_label = expense.business_name or (partnership.name if partnership else "Partnership")
+            records.append({
+                "record_id": record_id,
+                "module": "Expenses",
+                "payload": {
+                    "Date": expense.expense_date.date().isoformat(),
+                    "Payment Account": f"Partnership - {business_label}",
+                    "Expense": float(expense.amount),
+                    "Details": f"{expense.description} | Partnership: {business_label} | Paid by: {payer.name if payer else 'Partner'}",
+                    "Payment Mode": "Partnership",
+                    "_syncId": record_id,
+                    "_partnershipExpenseId": str(expense.id),
+                    "_partnershipId": str(expense.partnership_id),
+                    "_isPartnershipExpense": True,
+                },
+                "updated_at": expense.expense_date.isoformat(),
+            })
+    return {"records": records, "limit": safe_limit, "offset": safe_offset}
 
 
 @app.get("/api/admin/activity")
