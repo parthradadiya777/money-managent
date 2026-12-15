@@ -379,6 +379,19 @@ class _AdminHomeState extends State<AdminHome> {
       foregroundColor: Colors.white,
       title: const Row(children: [BrandMark(size: 34), SizedBox(width: 12), Text('DIGITECHIFIED • SUPER ADMIN', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold))]),
       actions: [
+        TextButton.icon(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('Partnership Ledger')),
+              body: PartnershipLedgerPage(
+                token: authBox.get('cloudToken') as String? ?? '',
+                isAdmin: true,
+              ),
+            ),
+          )),
+          icon: const Icon(Icons.handshake, color: Colors.white),
+          label: const Text('Partnership Ledger', style: TextStyle(color: Colors.white)),
+        ),
         IconButton(tooltip: 'Refresh partners', onPressed: _refresh, icon: const Icon(Icons.refresh)),
         IconButton(tooltip: 'Logout', onPressed: _logout, icon: const Icon(Icons.logout)),
       ],
