@@ -904,6 +904,88 @@ def create_partnership_expense(partnership_id: UUID, data: dict, user: Principal
     return {"ok": True, "expense_id": str(item.id)}
 
 
+
+@app.put("/api/partnerships/{partnership_id}/expenses/{expense_id}")
+def update_partnership_expense(partnership_id: UUID, expense_id: UUID, data: dict,
+                              user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    _partnership_access(db, partnership_id, user)
+    item = db.scalar(select(PartnershipExpense).where(
+        PartnershipExpense.id == expense_id, PartnershipExpense.partnership_id == partnership_id))
+    if not item:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    if (user.role != "super_admin" or user.impersonating) and item.paid_by_tenant_id != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only edit expenses they personally paid")
+    try:
+        amount = round(float(data.get("amount", item.amount)), 2)
+        expense_date = datetime.fromisoformat(str(data.get("date", item.expense_date.date().isoformat())))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="Valid amount and date are required")
+    description = str(data.get("description", item.description)).strip()
+    if amount <= 0 or not description:
+        raise HTTPException(status_code=422, detail="Expense details are invalid")
+    item.amount = amount
+    item.expense_date = expense_date
+    item.description = description
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/partnerships/{partnership_id}/expenses/{expense_id}")
+def delete_partnership_expense(partnership_id: UUID, expense_id: UUID,
+                               user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    _partnership_access(db, partnership_id, user)
+    item = db.scalar(select(PartnershipExpense).where(
+        PartnershipExpense.id == expense_id, PartnershipExpense.partnership_id == partnership_id))
+    if not item:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    if (user.role != "super_admin" or user.impersonating) and item.paid_by_tenant_id != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only delete expenses they personally paid")
+    db.delete(item)
+    db.commit()
+    return {"ok": True}
+
+
+@app.put("/api/partnerships/{partnership_id}/settlements/{settlement_id}")
+def update_partnership_settlement(partnership_id: UUID, settlement_id: UUID, data: dict,
+                                  user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    _partnership_access(db, partnership_id, user)
+    item = db.scalar(select(PartnershipSettlement).where(
+        PartnershipSettlement.id == settlement_id, PartnershipSettlement.partnership_id == partnership_id))
+    if not item:
+        raise HTTPException(status_code=404, detail="Settlement not found")
+    if (user.role != "super_admin" or user.impersonating) and item.from_tenant_id != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only edit settlements they paid")
+    try:
+        amount = round(float(data.get("amount", item.amount)), 2)
+        settlement_date = datetime.fromisoformat(str(data.get("date", item.settlement_date.date().isoformat())))
+        to_id = UUID(str(data.get("to_tenant_id", item.to_tenant_id)))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="Valid amount, receiving partner and date are required")
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    if amount <= 0 or to_id == item.from_tenant_id or to_id not in member_ids:
+        raise HTTPException(status_code=422, detail="Settlement details are invalid")
+    item.amount = amount
+    item.settlement_date = settlement_date
+    item.to_tenant_id = to_id
+    item.notes = str(data.get("notes", item.notes)).strip()
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/partnerships/{partnership_id}/settlements/{settlement_id}")
+def delete_partnership_settlement(partnership_id: UUID, settlement_id: UUID,
+                                  user: Principal = Depends(current_user), db: Session = Depends(get_db)):
+    _partnership_access(db, partnership_id, user)
+    item = db.scalar(select(PartnershipSettlement).where(
+        PartnershipSettlement.id == settlement_id, PartnershipSettlement.partnership_id == partnership_id))
+    if not item:
+        raise HTTPException(status_code=404, detail="Settlement not found")
+    if (user.role != "super_admin" or user.impersonating) and item.from_tenant_id != user.tenant_id:
+        raise HTTPException(status_code=403, detail="Partners can only delete settlements they paid")
+    db.delete(item)
+    db.commit()
+    return {"ok": True}
+
 @app.post("/api/partnerships/{partnership_id}/settlements", status_code=201)
 def create_partnership_settlement(partnership_id: UUID, data: dict, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     _partnership_access(db, partnership_id, user)
