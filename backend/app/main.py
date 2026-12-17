@@ -1293,6 +1293,29 @@ def delete_partnership_settlement(partnership_id: UUID, settlement_id: UUID,
         raise HTTPException(status_code=403, detail="Partners can only delete settlements they paid")
     member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
     _sync_partnership_settlement_to_business_records(db, item, member_ids, delete=True)
+    # Tombstone both cash-movement projections in every partner workspace. This
+    # prevents stale clients or old sync queues from restoring deleted settlement rows.
+    for record_id, module in (
+        (f"partnership-settlement-debit-{item.id}", "Expenses"),
+        (f"partnership-settlement-receipt-{item.id}", "Bank Received"),
+    ):
+        for tenant_id in member_ids:
+            already_deleted = db.scalar(select(ActivityEvent.id).where(
+                ActivityEvent.tenant_id == tenant_id,
+                ActivityEvent.record_id == record_id,
+                ActivityEvent.action == "delete",
+            ).limit(1))
+            if not already_deleted:
+                db.add(ActivityEvent(
+                    tenant_id=tenant_id,
+                    actor_user_id=user.id,
+                    actor_email=user.email,
+                    module=module,
+                    record_id=record_id,
+                    action="delete",
+                    before_data={},
+                    after_data={},
+                ))
     db.delete(item)
     db.commit()
     return {"ok": True}
