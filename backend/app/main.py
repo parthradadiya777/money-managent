@@ -914,9 +914,12 @@ def _partnership_summary(db: Session, partnership_id: UUID):
         balances[payer] = balances.get(payer, 0.0) + float(expense.amount)
         for member, _tenant in members:
             balances[str(member.tenant_id)] -= round(float(expense.amount) * float(member.share_percent) / 100, 2)
+    # Settlement is cash paid by the debtor to the creditor:
+    # the payer's negative balance moves toward zero; the receiver's
+    # positive balance also moves toward zero.
     for item in db.scalars(select(PartnershipSettlement).where(PartnershipSettlement.partnership_id == partnership_id)).all():
-        balances[str(item.from_tenant_id)] = balances.get(str(item.from_tenant_id), 0.0) - float(item.amount)
-        balances[str(item.to_tenant_id)] = balances.get(str(item.to_tenant_id), 0.0) + float(item.amount)
+        balances[str(item.from_tenant_id)] = balances.get(str(item.from_tenant_id), 0.0) + float(item.amount)
+        balances[str(item.to_tenant_id)] = balances.get(str(item.to_tenant_id), 0.0) - float(item.amount)
     return [{"tenant_id": str(member.tenant_id), "partner_name": tenant.name,
              "share_percent": float(member.share_percent),
              "net_balance": round(balances[str(member.tenant_id)], 2)}
