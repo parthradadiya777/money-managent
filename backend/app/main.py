@@ -685,11 +685,16 @@ def list_records(module: str | None = None, limit: int = 1000, offset: int = 0, 
             select(PartnershipExpense).where(PartnershipExpense.paid_by_tenant_id == user.tenant_id)
             .order_by(PartnershipExpense.expense_date.desc())
         ).all()
+        # A deleted partnership projection must never be resurrected by this fallback.
+        deleted_ids = set(db.scalars(select(ActivityEvent.record_id).where(
+            ActivityEvent.tenant_id == user.tenant_id,
+            ActivityEvent.action == "delete",
+        )).all())
         existing_ids = {x["record_id"] for x in records}
         payer = db.get(Tenant, user.tenant_id)
         for expense in shared_expenses:
             record_id = f"partnership-expense-{expense.id}"
-            if record_id in existing_ids:
+            if record_id in existing_ids or record_id in deleted_ids:
                 continue
             partnership = db.get(Partnership, expense.partnership_id)
             business_label = expense.business_name or (partnership.name if partnership else "Partnership")
@@ -1223,6 +1228,26 @@ def delete_partnership_expense(partnership_id: UUID, expense_id: UUID,
         raise HTTPException(status_code=403, detail="Partners can only delete expenses they personally paid")
     member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
     _sync_partnership_expense_to_business_expenses(db, item, member_ids, delete=True)
+    # Tombstone the projected bank-debit ID for every partner so stale sync/fallback
+    # reads cannot recreate the deleted expense after the authoritative row is removed.
+    record_id = f"partnership-expense-{item.id}"
+    for tenant_id in member_ids:
+        already_deleted = db.scalar(select(ActivityEvent.id).where(
+            ActivityEvent.tenant_id == tenant_id,
+            ActivityEvent.record_id == record_id,
+            ActivityEvent.action == "delete",
+        ).limit(1))
+        if not already_deleted:
+            db.add(ActivityEvent(
+                tenant_id=tenant_id,
+                actor_user_id=user.id,
+                actor_email=user.email,
+                module="Expenses",
+                record_id=record_id,
+                action="delete",
+                before_data={},
+                after_data={},
+            ))
     db.delete(item)
     db.commit()
     return {"ok": True}
