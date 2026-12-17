@@ -840,6 +840,42 @@ async def parse_label_pdf(
 def remove_record(record_id: str, background_tasks: BackgroundTasks, user: Principal = Depends(current_user), db: Session = Depends(get_db)):
     item = db.scalar(select(BusinessRecord).where(BusinessRecord.tenant_id == user.tenant_id, BusinessRecord.record_id == record_id))
     if not item:
+        # Partnership ledger projections may be virtual records (not persisted as BusinessRecord).
+        # Deleting either projected bank row must delete the authoritative shared ledger row too.
+        linked_kind = None
+        linked_id = None
+        for prefix, kind in (
+            ("partnership-expense-", "expense"),
+            ("partnership-settlement-debit-", "settlement"),
+            ("partnership-settlement-receipt-", "settlement"),
+        ):
+            if record_id.startswith(prefix):
+                linked_kind = kind
+                try:
+                    linked_id = UUID(record_id[len(prefix):])
+                except ValueError:
+                    linked_id = None
+                break
+        if linked_id and linked_kind == "expense":
+            linked = db.get(PartnershipExpense, linked_id)
+            if linked:
+                if user.role != "super_admin" and linked.paid_by_tenant_id != user.tenant_id:
+                    raise HTTPException(status_code=403, detail="Only the paying partner can delete this shared expense")
+                members = {m.tenant_id for m, _ in _partnership_members(db, linked.partnership_id)}
+                _sync_partnership_expense_to_business_expenses(db, linked, members, delete=True)
+                db.delete(linked)
+                db.commit()
+                return {"ok": True, "partnership_entry_deleted": True}
+        if linked_id and linked_kind == "settlement":
+            linked = db.get(PartnershipSettlement, linked_id)
+            if linked:
+                if (user.role != "super_admin" or user.impersonating) and linked.from_tenant_id != user.tenant_id:
+                    raise HTTPException(status_code=403, detail="Only the paying partner can delete this settlement")
+                members = {m.tenant_id for m, _ in _partnership_members(db, linked.partnership_id)}
+                _sync_partnership_settlement_to_business_records(db, linked, members, delete=True)
+                db.delete(linked)
+                db.commit()
+                return {"ok": True, "partnership_entry_deleted": True}
         # Idempotent delete: preserve a tombstone even if the live row is already absent.
         existing = db.scalar(select(ActivityEvent.id).where(
             ActivityEvent.tenant_id == user.tenant_id,
@@ -862,6 +898,31 @@ def remove_record(record_id: str, background_tasks: BackgroundTasks, user: Princ
             db.commit()
         return {"ok": True, "already_deleted": True, "activity_logged": False}
     deleted_payload = dict(item.payload or {})
+    # Persisted mirrors are linked to authoritative partnership entries. Remove both sides.
+    linked_expense_id = deleted_payload.get("_partnershipExpenseId")
+    linked_settlement_id = deleted_payload.get("_partnershipSettlementId")
+    if linked_expense_id:
+        try:
+            linked = db.get(PartnershipExpense, UUID(str(linked_expense_id)))
+        except ValueError:
+            linked = None
+        if linked:
+            if user.role != "super_admin" and linked.paid_by_tenant_id != user.tenant_id:
+                raise HTTPException(status_code=403, detail="Only the paying partner can delete this shared expense")
+            members = {m.tenant_id for m, _ in _partnership_members(db, linked.partnership_id)}
+            _sync_partnership_expense_to_business_expenses(db, linked, members, delete=True)
+            db.delete(linked)
+    if linked_settlement_id:
+        try:
+            linked = db.get(PartnershipSettlement, UUID(str(linked_settlement_id)))
+        except ValueError:
+            linked = None
+        if linked:
+            if (user.role != "super_admin" or user.impersonating) and linked.from_tenant_id != user.tenant_id:
+                raise HTTPException(status_code=403, detail="Only the paying partner can delete this settlement")
+            members = {m.tenant_id for m, _ in _partnership_members(db, linked.partnership_id)}
+            _sync_partnership_settlement_to_business_records(db, linked, members, delete=True)
+            db.delete(linked)
     db.add(AuditLog(tenant_id=user.tenant_id, user_id=user.id, action="delete", module=item.module, record_id=item.record_id))
     event = ActivityEvent(
         tenant_id=user.tenant_id,
