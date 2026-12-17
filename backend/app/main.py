@@ -985,10 +985,12 @@ def partnership_ledger(partnership_id: UUID, user: Principal = Depends(current_u
         PartnershipSettlement.partnership_id == partnership_id).order_by(PartnershipSettlement.settlement_date.desc())).all()
     tenants = {str(t.id): t.name for t in db.scalars(select(Tenant)).all()}
     member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
-    # Backfill older ledger expenses so they also appear in each member's dashboard.
+    # Backfill shared expenses and settlement cash movements into each member's bank ledgers.
     for expense in expenses:
         _sync_partnership_expense_to_business_expenses(db, expense, member_ids)
-    if expenses:
+    for settlement in settlements:
+        _sync_partnership_settlement_to_business_records(db, settlement, member_ids)
+    if expenses or settlements:
         db.commit()
     return {"partnership_id": str(partnership.id), "name": partnership.name,
             "business_name": partnership.business_name,
@@ -1069,6 +1071,55 @@ def create_partnership_expense(partnership_id: UUID, data: dict, user: Principal
 
 
 
+def _sync_partnership_settlement_to_business_records(db: Session, item: PartnershipSettlement, member_ids: set[UUID], delete: bool = False):
+    """Mirror settlement cash movement: payer Bank Debit, receiver Bank Received."""
+    debit_id = f"partnership-settlement-debit-{item.id}"
+    receipt_id = f"partnership-settlement-receipt-{item.id}"
+    from_partner = db.get(Tenant, item.from_tenant_id)
+    to_partner = db.get(Tenant, item.to_tenant_id)
+    partnership = db.get(Partnership, item.partnership_id)
+    label = (partnership.business_name or partnership.name) if partnership else "Partnership"
+    desired = {
+        debit_id: (item.from_tenant_id, "Expenses", {
+            "Date": item.settlement_date.date().isoformat(),
+            "Payment Account": f"Partnership Settlement - {label}",
+            "Expense": float(item.amount),
+            "Details": f"Settlement paid to {to_partner.name if to_partner else 'Partner'} | Partnership: {label} | From: {from_partner.name if from_partner else 'Partner'}",
+            "Payment Mode": "Partnership Settlement",
+            "_syncId": debit_id,
+            "_partnershipSettlementId": str(item.id),
+            "_isPartnershipSettlement": True,
+        }),
+        receipt_id: (item.to_tenant_id, "Bank Received", {
+            "Date": item.settlement_date.date().isoformat(),
+            "Platform": "Partnership Settlement",
+            "Account Name": f"Partnership Settlement - {label}",
+            "Amount": float(item.amount),
+            "Details": f"Settlement received from {from_partner.name if from_partner else 'Partner'} | Partnership: {label}",
+            "Brand": label,
+            "_syncId": receipt_id,
+            "_partnershipSettlementId": str(item.id),
+            "_isPartnershipSettlement": True,
+        }),
+    }
+    for tenant_id in member_ids:
+        for record_id, (target_tenant, module, payload) in desired.items():
+            record = db.scalar(select(BusinessRecord).where(
+                BusinessRecord.tenant_id == tenant_id,
+                BusinessRecord.record_id == record_id,
+            ))
+            if delete or tenant_id != target_tenant:
+                if record:
+                    db.delete(record)
+            elif record:
+                record.module = module
+                record.payload = payload
+            else:
+                db.add(BusinessRecord(
+                    tenant_id=tenant_id, record_id=record_id, module=module, payload=payload,
+                ))
+
+
 @app.put("/api/partnerships/{partnership_id}/expenses/{expense_id}")
 def update_partnership_expense(partnership_id: UUID, expense_id: UUID, data: dict,
                               user: Principal = Depends(current_user), db: Session = Depends(get_db)):
@@ -1136,6 +1187,7 @@ def update_partnership_settlement(partnership_id: UUID, settlement_id: UUID, dat
     item.settlement_date = settlement_date
     item.to_tenant_id = to_id
     item.notes = str(data.get("notes", item.notes)).strip()
+    _sync_partnership_settlement_to_business_records(db, item, member_ids)
     db.commit()
     return {"ok": True}
 
@@ -1150,6 +1202,8 @@ def delete_partnership_settlement(partnership_id: UUID, settlement_id: UUID,
         raise HTTPException(status_code=404, detail="Settlement not found")
     if (user.role != "super_admin" or user.impersonating) and item.from_tenant_id != user.tenant_id:
         raise HTTPException(status_code=403, detail="Partners can only delete settlements they paid")
+    member_ids = {m.tenant_id for m, _ in _partnership_members(db, partnership_id)}
+    _sync_partnership_settlement_to_business_records(db, item, member_ids, delete=True)
     db.delete(item)
     db.commit()
     return {"ok": True}
@@ -1173,5 +1227,7 @@ def create_partnership_settlement(partnership_id: UUID, data: dict, user: Princi
         to_tenant_id=to_id, created_by=user.id, amount=amount,
         settlement_date=settlement_date, notes=str(data.get("notes", "")).strip())
     db.add(item)
+    db.flush()
+    _sync_partnership_settlement_to_business_records(db, item, member_ids)
     db.commit()
     return {"ok": True, "settlement_id": str(item.id)}
