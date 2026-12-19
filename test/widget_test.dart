@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart';
+import 'package:moneymanagement/meesho_label_parser.dart';
 import 'package:moneymanagement/financial_calculations.dart';
 
 void main() {
@@ -65,6 +69,42 @@ void main() {
       );
       expect(ledgers.single['Account Name'],'Unassigned (legacy records)');
       expect(ledgers.single['Closing Balance'],500);
+    });
+  });
+
+
+  group('Meesho shipping-label parser', () {
+    test('imports a valid Meesho product table even when Customer Address heading is absent', () async {
+      final document = PdfDocument();
+      final page = document.pages.add();
+      final font = PdfStandardFont(PdfFontFamily.helvetica, 9);
+      final lines = [
+        'Product Details',
+        'SKU                         Size          Qty       Color       Order No.',
+        '252                         XXL           1         NA          363616027244935552_1',
+        'TAX INVOICE',
+        'If undelivered, return to: SEESTYLE',
+        'Purchase Order No. 363616027244935552',
+        'Order Date 13.12.2026',
+        'Shadowfax SF4732670987FPL',
+      ];
+      for (var i = 0; i < lines.length; i++) {
+        page.graphics.drawString(
+          lines[i],
+          font,
+          bounds: Rect.fromLTWH(12, 12 + i * 20, 560, 18),
+        );
+      }
+      final bytes = Uint8List.fromList(await document.save());
+      document.dispose();
+
+      final rows = MeeshoLabelParser.parse(bytes);
+      expect(rows, hasLength(1));
+      expect(rows.single['SKU / Product'], '252');
+      expect(rows.single['Size'], 'XXL');
+      expect(rows.single['Orders Qty'], '1');
+      expect(rows.single['Brand'], 'SEESTYLE');
+      expect(rows.single['Order ID'], '363616027244935552');
     });
   });
 }
