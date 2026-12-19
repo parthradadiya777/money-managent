@@ -4,8 +4,14 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 /// Meesho labels contain shipping and tax-invoice content on one page.
 /// Only the Product Details label table creates order rows.
 class MeeshoLabelParser {
-  static String _first(RegExp pattern, String text, [int group = 1]) =>
-      pattern.firstMatch(text)?.group(group)?.trim() ?? '';
+  static String _first(RegExp pattern, String text, [int group = 1]) {
+    final match = pattern.firstMatch(text);
+    if (match == null) return '';
+    // Some callers pass a whole-match regex without a capture group
+    // (for example, the six-digit pincode lookup).
+    final selectedGroup = group <= match.groupCount ? group : 0;
+    return match.group(selectedGroup)?.trim() ?? '';
+  }
 
   static String _dateToIso(String value) {
     final match = RegExp(r'^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$')
@@ -39,33 +45,86 @@ class MeeshoLabelParser {
           continue;
         }
         final lower = pageText.toLowerCase();
-        // Partner/vendor label layouts are not identical. Customer Address is
-        // optional on some Meesho templates; identify the product table itself.
         if (!lower.contains('product details') ||
             !RegExp(r'order\s+no\.?', caseSensitive: false).hasMatch(pageText)) {
           continue;
         }
 
-        final compact = _clean(pageText);
-        final tableStart = compact.toLowerCase().indexOf('product details');
-        final invoiceStart = compact.toLowerCase().indexOf('tax invoice', tableStart);
-        if (tableStart < 0) continue;
-        final labelTable = compact.substring(
-          tableStart,
-          invoiceStart > tableStart ? invoiceStart : compact.length,
+        // Meesho's PDF text extractor often emits each table column as a
+        // separate line: SKU / Size / Qty / Color / Order No. followed by
+        // five value lines. SKU values may themselves contain spaces.
+        final lines = pageText
+            .split(RegExp(r'\r?\n'))
+            .map((line) => line.trim())
+            .where((line) => line.isNotEmpty)
+            .toList();
+        final headerStart = lines.indexWhere(
+          (line) => line.toLowerCase() == 'product details',
         );
+        final orderHeader = lines.indexWhere(
+          (line) => RegExp(r'^order\s+no\.?$', caseSensitive: false).hasMatch(line),
+          headerStart < 0 ? 0 : headerStart,
+        );
+        final skuRows = <Map<String, String>>[];
 
-        final rowPattern = RegExp(
-          r'([A-Za-z0-9][A-Za-z0-9._/-]{0,39})\s+'
-          r'(Free\s+Size|One\s+Size|XS|S|M|L|XL|XXL|3XL|4XL)\s+'
-          r'(\d+)\s+'
-          r'([A-Za-z][A-Za-z0-9 &/()._-]{0,25}|[-—])\s+'
-          r'(\d{12,}(?:_\d+)?)',
-          caseSensitive: false,
-        );
-        // Match product rows without relying on exact column-header spacing.
-        // This supports common label variations and color values such as NA / N/A.
-        final skuRows = rowPattern.allMatches(labelTable).toList();
+        if (orderHeader >= 0) {
+          var cursor = orderHeader + 1;
+          while (cursor + 4 < lines.length) {
+            if (lines[cursor].toLowerCase().contains('tax invoice')) break;
+            final sku = lines[cursor];
+            final size = lines[cursor + 1];
+            final qty = lines[cursor + 2];
+            final color = lines[cursor + 3];
+            final rowOrder = lines[cursor + 4];
+            final validSize = RegExp(
+              r'^(Free\s+Size|One\s+Size|XS|S|M|L|XL|XXL|3XL|4XL)$',
+              caseSensitive: false,
+            ).hasMatch(size);
+            final validOrder = RegExp(r'^\d{12,}(?:_\d+)?$').hasMatch(rowOrder);
+            if (sku.isNotEmpty && validSize &&
+                RegExp(r'^\d+$').hasMatch(qty) && validOrder) {
+              skuRows.add({
+                'sku': sku,
+                'size': size,
+                'qty': qty,
+                'color': color,
+                'order': rowOrder,
+              });
+              cursor += 5;
+            } else {
+              cursor++;
+            }
+          }
+        }
+
+        // Fallback for PDF extractors that keep the complete product row
+        // on one line rather than emitting individual column lines.
+        if (skuRows.isEmpty) {
+          final compact = _clean(pageText);
+          final tableStart = compact.toLowerCase().indexOf('product details');
+          final invoiceStart = compact.toLowerCase().indexOf('tax invoice', tableStart);
+          if (tableStart >= 0) {
+            final table = compact.substring(
+              tableStart,
+              invoiceStart > tableStart ? invoiceStart : compact.length,
+            );
+            final rowPattern = RegExp(
+              r'(.+?)\s+(Free\s+Size|One\s+Size|XS|S|M|L|XL|XXL|3XL|4XL)\s+'
+              r'(\d+)\s+([A-Za-z][A-Za-z0-9 &/()._-]{0,25}|[-—])\s+'
+              r'(\d{12,}(?:_\d+)?)',
+              caseSensitive: false,
+            );
+            for (final match in rowPattern.allMatches(table)) {
+              skuRows.add({
+                'sku': match.group(1)!.trim(),
+                'size': match.group(2)!.trim(),
+                'qty': match.group(3)!.trim(),
+                'color': match.group(4)!.trim(),
+                'order': match.group(5)!.trim(),
+              });
+            }
+          }
+        }
         if (skuRows.isEmpty) continue;
 
         final customerBlock = _first(
@@ -126,11 +185,11 @@ class MeeshoLabelParser {
         );
 
         for (final row in skuRows) {
-          final sku = row.group(1)!.trim();
-          final size = _clean(row.group(2)!);
-          final qty = int.tryParse(row.group(3)!) ?? 1;
-          final color = _clean(row.group(4)!);
-          final rowOrder = row.group(5)!.trim();
+          final sku = row['sku']!.trim();
+          final size = _clean(row['size']!);
+          final qty = int.tryParse(row['qty']!) ?? 1;
+          final color = _clean(row['color']!);
+          final rowOrder = row['order']!.trim();
           final baseOrder = orderId.isNotEmpty
               ? orderId
               : rowOrder.replaceFirst(RegExp(r'_\d+$'), '');

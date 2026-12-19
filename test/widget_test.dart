@@ -78,15 +78,32 @@ void main() {
       final document = PdfDocument();
       final page = document.pages.add();
       final font = PdfStandardFont(PdfFontFamily.helvetica, 9);
+      // Reproduce Syncfusion's real extraction order: headers are emitted
+      // one per line, followed by values one per line. The SKU contains spaces.
       final lines = [
+        'Customer Address',
+        'Urmila Kolgane',
+        'Parbhani, Maharashtra, 431401',
+        'If undelivered, return to:',
+        'SEESTYLE',
         'Product Details',
-        'SKU                         Size          Qty       Color       Order No.',
-        '252                         XXL           1         NA          363616027244935552_1',
+        'SKU',
+        'Size',
+        'Qty',
+        'Color',
+        'Order No.',
+        'MC-1108 - 2 - BLUE',
+        'XXL',
+        '1',
+        'NA',
+        '363655203423762112_1',
         'TAX INVOICE',
-        'If undelivered, return to: SEESTYLE',
-        'Purchase Order No. 363616027244935552',
-        'Order Date 13.12.2026',
-        'Shadowfax SF4732670987FPL',
+        'Sold by : PRACHI HARSH SAVANI',
+        'Purchase Order No. 363655203423762112',
+        'Invoice No. slfnb274',
+        'Order Date 19.12.2026',
+        'Shadowfax',
+        'SF4732670987FPL',
       ];
       for (var i = 0; i < lines.length; i++) {
         page.graphics.drawString(
@@ -100,11 +117,11 @@ void main() {
 
       final rows = MeeshoLabelParser.parse(bytes);
       expect(rows, hasLength(1));
-      expect(rows.single['SKU / Product'], '252');
+      expect(rows.single['SKU / Product'], 'MC-1108 - 2 - BLUE');
       expect(rows.single['Size'], 'XXL');
       expect(rows.single['Orders Qty'], '1');
       expect(rows.single['Brand'], 'SEESTYLE');
-      expect(rows.single['Order ID'], '363616027244935552');
+      expect(rows.single['Order ID'], '363655203423762112');
     });
   });
 }
