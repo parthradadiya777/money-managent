@@ -4,8 +4,14 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 /// Meesho labels contain shipping and tax-invoice content on one page.
 /// Only the Product Details label table creates order rows.
 class MeeshoLabelParser {
-  static String _first(RegExp pattern, String text, [int group = 1]) =>
-      pattern.firstMatch(text)?.group(group)?.trim() ?? '';
+  static String _first(RegExp pattern, String text, [int group = 1]) {
+    final match = pattern.firstMatch(text);
+    if (match == null) return '';
+    // Some callers pass a whole-match regex without a capture group
+    // (for example, the six-digit pincode lookup).
+    final selectedGroup = group <= match.groupCount ? group : 0;
+    return match.group(selectedGroup)?.trim() ?? '';
+  }
 
   static String _dateToIso(String value) {
     final match = RegExp(r'^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$')
