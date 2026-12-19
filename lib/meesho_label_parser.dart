@@ -39,9 +39,10 @@ class MeeshoLabelParser {
           continue;
         }
         final lower = pageText.toLowerCase();
-        if (!lower.contains('customer address') ||
-            !lower.contains('product details') ||
-            !lower.contains('order no')) {
+        // Partner/vendor label layouts are not identical. Customer Address is
+        // optional on some Meesho templates; identify the product table itself.
+        if (!lower.contains('product details') ||
+            !RegExp(r'order\s+no\.?', caseSensitive: false).hasMatch(pageText)) {
           continue;
         }
 
@@ -54,16 +55,17 @@ class MeeshoLabelParser {
           invoiceStart > tableStart ? invoiceStart : compact.length,
         );
 
-        final skuRow = RegExp(
-          r'SKU\s+Size\s+Qty\s+Color\s+Order\s+No\.?\s*'
+        final rowPattern = RegExp(
           r'([A-Za-z0-9][A-Za-z0-9._/-]{0,39})\s+'
-          r'(Free\s+Size|XS|S|M|L|XL|XXL|3XL|4XL|One\s+Size)\s+'
+          r'(Free\s+Size|One\s+Size|XS|S|M|L|XL|XXL|3XL|4XL)\s+'
           r'(\d+)\s+'
-          r'([A-Za-z][A-Za-z -]{0,25}?)\s+'
+          r'([A-Za-z][A-Za-z0-9 &/()._-]{0,25}|[-—])\s+'
           r'(\d{12,}(?:_\d+)?)',
           caseSensitive: false,
         );
-        final skuRows = skuRow.allMatches(labelTable).toList();
+        // Match product rows without relying on exact column-header spacing.
+        // This supports common label variations and color values such as NA / N/A.
+        final skuRows = rowPattern.allMatches(labelTable).toList();
         if (skuRows.isEmpty) continue;
 
         final customerBlock = _first(
