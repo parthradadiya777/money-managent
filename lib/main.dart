@@ -1785,10 +1785,10 @@ class _BusinessHomeState extends State<BusinessHome> {
   final totals=<String,num>{};
   final accounts=<String,Map<String,num>>{};
   for(final row in data){
-   final rawPlatform='\u0024{row['Platform']??'Other'}'.trim();
+   final rawPlatform='${row['Platform']??'Other'}'.trim();
    final platform=rawPlatform.isEmpty?'Other':rawPlatform;
-   final account='\u0024{row['Account Name']??row['Firm / Account']??'Account not specified'}'.trim();
-   final amount=num.tryParse('\u0024{row['Amount']??row['Bank Received']??row['Credit']??0}'.replaceAll(',','').trim())??0;
+   final account='${row['Account Name']??row['Firm / Account']??'Account not specified'}'.trim();
+   final amount=num.tryParse('${row['Amount']??row['Bank Received']??row['Credit']??0}'.replaceAll(',','').trim())??0;
    totals[platform]=(totals[platform]??0)+amount;
    accounts.putIfAbsent(platform,()=>{});
    accounts[platform]![account]=(accounts[platform]![account]??0)+amount;
@@ -1796,13 +1796,13 @@ class _BusinessHomeState extends State<BusinessHome> {
   if(data.isEmpty)return const SizedBox.shrink();
   final platforms=totals.keys.toList()..sort();
   final grand=totals.values.fold<num>(0,(a,b)=>a+b);
-  String money(num value)=>'₹\u0024{value.toStringAsFixed(2)}';
+  String money(num value)=>'₹${value.toStringAsFixed(2)}';
   return Card(color:Colors.white,elevation:0,margin:const EdgeInsets.only(bottom:14),
    shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:const BorderSide(color:Color(0xFFE6E2D9))),
    child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('PLATFORM-WISE RECEIVED',style:TextStyle(fontWeight:FontWeight.bold,fontSize:13,color:Color(0xFF17233D))),
     const SizedBox(height:5),
-    Text('Total received: \u0024{money(grand)}',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Color(0xFF16865B))),
+    Text('Total received: ${money(grand)}',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Color(0xFF16865B))),
     const Divider(height:20),
     ...platforms.map((platform)=>Padding(padding:const EdgeInsets.only(bottom:12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
      Row(children:[Expanded(child:Text(platform,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:13))),Text(money(totals[platform]??0),style:const TextStyle(fontWeight:FontWeight.bold,color:Color(0xFF16865B)))]),
