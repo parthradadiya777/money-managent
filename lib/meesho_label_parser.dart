@@ -20,6 +20,12 @@ class MeeshoLabelParser {
     return '${match.group(3)}-${match.group(2)!.padLeft(2, '0')}-${match.group(1)!.padLeft(2, '0')}';
   }
 
+  // Meesho uses both numeric sizes (3XL) and alphabetic aliases (XXXL).
+  static final RegExp _sizePattern = RegExp(
+    r'^(Free\s+Size|One\s+Size|XS|S|M|L|XL|XXL|XXXL|3XL|4XL|5XL)$',
+    caseSensitive: false,
+  );
+
   static String _clean(String value) =>
       value.replaceAll(RegExp(r'\s+'), ' ').trim();
 
@@ -76,10 +82,7 @@ class MeeshoLabelParser {
             final qty = lines[cursor + 2];
             final color = lines[cursor + 3];
             final rowOrder = lines[cursor + 4];
-            final validSize = RegExp(
-              r'^(Free\s+Size|One\s+Size|XS|S|M|L|XL|XXL|3XL|4XL)$',
-              caseSensitive: false,
-            ).hasMatch(size);
+            final validSize = _sizePattern.hasMatch(size);
             final validOrder = RegExp(r'^\d{12,}(?:_\d+)?$').hasMatch(rowOrder);
             if (sku.isNotEmpty && validSize &&
                 RegExp(r'^\d+$').hasMatch(qty) && validOrder) {
@@ -109,7 +112,7 @@ class MeeshoLabelParser {
               invoiceStart > tableStart ? invoiceStart : compact.length,
             );
             final rowPattern = RegExp(
-              r'(.+?)\s+(Free\s+Size|One\s+Size|XS|S|M|L|XL|XXL|3XL|4XL)\s+'
+              r'(.+?)\s+(Free\s+Size|One\s+Size|XS|S|M|L|XL|XXL|XXXL|3XL|4XL|5XL)\s+'
               r'(\d+)\s+([A-Za-z][A-Za-z0-9 &/()._-]{0,25}|[-—])\s+'
               r'(\d{12,}(?:_\d+)?)',
               caseSensitive: false,
