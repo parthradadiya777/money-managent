@@ -34,10 +34,7 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Resolve compatible Flutter dependencies
-        run: flutter pub upgrade
-
-      - name: Verify dependency resolution
+      - name: Install locked Flutter dependencies
         run: flutter pub get
 
       - name: Build production APK
