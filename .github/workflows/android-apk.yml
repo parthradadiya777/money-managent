@@ -35,7 +35,7 @@ jobs:
           cache: true
 
       - name: Resolve compatible Flutter dependencies
-        run: flutter pub upgrade --major-versions
+        run: flutter pub upgrade
 
       - name: Verify dependency resolution
         run: flutter pub get
