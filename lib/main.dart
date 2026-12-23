@@ -1760,15 +1760,24 @@ class _BusinessHomeState extends State<BusinessHome> {
    const SizedBox(height:8),
    Row(children:[Expanded(child:metric('Total Return',totalReturn,const Color(0xFFD65A5A))),Expanded(child:metric('Total RTO',totalRto,const Color(0xFFB76A3C)))]),
    const Divider(height:20),
+   const Text('BRAND-WISE RETURN & RTO',style:TextStyle(fontWeight:FontWeight.w700,fontSize:13,color:Color(0xFF17233D))),
+   const SizedBox(height:8),
+   if(sortedBrands.isEmpty)const Text('No brand data for this period.',style:TextStyle(color:Colors.black54,fontSize:12))
+   else SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
+    headingRowHeight:38,dataRowMinHeight:40,dataRowMaxHeight:48,columnSpacing:28,
+    columns:const [DataColumn(label:Text('Brand')),DataColumn(label:Text('Return')),DataColumn(label:Text('RTO')),DataColumn(label:Text('Total'))],
+    rows:sortedBrands.map((entry){final v=entry.value;return DataRow(cells:[
+     DataCell(Text(entry.key,style:const TextStyle(fontWeight:FontWeight.w700))),
+     DataCell(Text('${(v['Return']??0).toStringAsFixed(0)}',style:const TextStyle(color:Color(0xFFD65A5A)))),
+     DataCell(Text('${(v['RTO']??0).toStringAsFixed(0)}',style:const TextStyle(color:Color(0xFFB76A3C)))),
+     DataCell(Text('${(v['Total']??0).toStringAsFixed(0)}',style:const TextStyle(fontWeight:FontWeight.bold))),
+    ]);}).toList(),
+   )),
+   const Divider(height:20),
    const Text('Marketplace Breakdown',style:TextStyle(fontWeight:FontWeight.w700,fontSize:12,color:Color(0xFF17233D))),
    const SizedBox(height:6),
    if(sortedPlatforms.isEmpty)const Text('No marketplace data for this period.',style:TextStyle(color:Colors.black54,fontSize:12))
    else Wrap(spacing:8,runSpacing:8,children:sortedPlatforms.map((entry)=>summaryCard(entry.key,entry.value)).toList()),
-   const Divider(height:20),
-   const Text('Brand-wise Breakdown',style:TextStyle(fontWeight:FontWeight.w700,fontSize:12,color:Color(0xFF17233D))),
-   const SizedBox(height:6),
-   if(sortedBrands.isEmpty)const Text('No brand data for this period.',style:TextStyle(color:Colors.black54,fontSize:12))
-   else Wrap(spacing:8,runSpacing:8,children:sortedBrands.map((entry)=>summaryCard(entry.key,entry.value,width:210)).toList()),
    const Divider(height:20),
    const Text('Brand-wise Date & Marketplace Details',style:TextStyle(fontWeight:FontWeight.w700,fontSize:12,color:Color(0xFF17233D))),
    const SizedBox(height:6),
