@@ -46,11 +46,6 @@ dependencies:
 dependency_overrides:
   file: ^7.0.1
   platform: ^3.1.6
-  
-
-dependency_overrides:
-  file: ^7.0.1
-  platform: ^3.1.6
 
 dev_dependencies:
   flutter_test:
